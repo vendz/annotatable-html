@@ -21,6 +21,13 @@ And it rides the flow you already use. There's no new app to open:
 
 Everything stays on your machine: draft questions live in the browser, answers in a `<doc>-threads.js` file you own. Nothing is uploaded.
 
+## What's new in 2.1
+
+- **Expand** a comment with the arrows button at its top right: it becomes a wide sheet over the page, so long answers and tables have room. The Comments panel has the same button. `Esc` shrinks it again.
+- **Nothing you type is lost.** A half-written comment you close by accident comes back with **Undo**, and its text follows it between the card and the panel.
+- Wide tables keep whole words and show a soft shadow where more columns hide; code colours suit light and dark docs.
+- Fixes: selecting answer text no longer closes the card, "See more" no longer covers the reply box, the model menu stays inside its card, and the panel's close button works on narrow windows.
+
 ## What's new in 2.0
 
 - A new look modelled on comments in claude.ai docs: margin cards beside what they point at, a Comments panel, a flat amber highlight. No pins, no dock.

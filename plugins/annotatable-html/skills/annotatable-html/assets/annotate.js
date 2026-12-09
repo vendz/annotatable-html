@@ -119,13 +119,15 @@
   .ui{--page:#fff;--surface:#fff;--popover:#fff;--t1:rgba(0,0,0,.9);--t2:rgba(0,0,0,.6);--t3:rgba(0,0,0,.47);
     --ring:rgba(0,0,0,.08);--line:rgba(0,0,0,.08);--ghost:rgba(0,0,0,.05);--ghost-2:rgba(0,0,0,.1);--tint:rgba(0,0,0,.03);--field:rgba(0,0,0,.04);
     --sh-sm:0 1px 2px rgba(11,11,11,.06),0 2px 8px rgba(0,0,0,.08);--sh-md:0 2px 4px rgba(11,11,11,.07),0 6px 16px rgba(0,0,0,.1);--sh-pop:0 8px 24px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.08);
-    --accent:#257de0;--accent-text:#1757ac;--danger:#dc3c3d;--claude:#d97757;--you:#257de0;--code:rgba(0,0,0,.05);
+    --accent:#257de0;--accent-text:#1757ac;--danger:#dc3c3d;--claude:#d97757;--you:#257de0;--code:rgba(0,0,0,.05);--edge:rgba(0,0,0,.14);
+    --hk:#cf222e;--hf:#8250df;--ha:#0550ae;--hs:#0a3069;--hb:#953800;--hc:#6e7781;--hn:#116329;
     --ease:${EASE};--snap:cubic-bezier(.32,.72,0,1);--spring:linear(0,.2459,.6526,.9468,1.0764,1.0915,1.0585,1.0219,.9993,.9914,.9921,.9957,.9988,1.0004,1);
     font:14px/20px ${SANS};color:var(--t1);-webkit-font-smoothing:antialiased}
   .ui[data-theme=dark]{--page:#0b0b0b;--surface:#1f1f1f;--popover:#303030;--t1:rgba(255,255,255,.93);--t2:rgba(255,255,255,.57);--t3:rgba(255,255,255,.4);
     --ring:rgba(255,255,255,.04);--line:rgba(255,255,255,.07);--ghost:rgba(255,255,255,.075);--ghost-2:rgba(255,255,255,.15);--tint:rgba(255,255,255,.03);--field:rgba(255,255,255,.05);
     --sh-sm:0 1px 2px rgba(11,11,11,.06),0 2px 8px rgba(0,0,0,.24);--sh-md:0 2px 4px rgba(11,11,11,.07),0 6px 16px rgba(0,0,0,.24);--sh-pop:0 8px 24px rgba(0,0,0,.32),0 2px 6px rgba(0,0,0,.2);
-    --accent-text:#6aabf1;--code:rgba(255,255,255,.07)}
+    --accent-text:#6aabf1;--code:rgba(255,255,255,.07);--edge:rgba(0,0,0,.6);
+    --hk:#ff7b72;--hf:#d2a8ff;--ha:#79c0ff;--hs:#a5d6ff;--hb:#ffa657;--hc:#8b949e;--hn:#7ee787}
   *{box-sizing:border-box}
   button{font:inherit;color:inherit}
   svg{display:block}
@@ -182,9 +184,30 @@
   .card:not(.on):not(.lifted) .scroll{max-height:140px;overflow:hidden}
   .card.clipped:not(.on):not(.lifted) .scroll{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
   .tcard .scroll{max-height:none;overflow:visible;margin:0;padding:0}
-  .seemore{all:unset;position:absolute;left:50%;transform:translateX(-50%);bottom:12px;display:none;align-items:center;gap:4px;height:24px;padding:0 10px;border-radius:12px;
+  .seemore{all:unset;position:absolute;left:50%;transform:translateX(-50%);bottom:4px;z-index:1;display:none;align-items:center;gap:4px;height:24px;padding:0 10px;border-radius:12px;
     background:var(--popover);box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop);font:500 12px/1 ${SANS};color:var(--t1);cursor:pointer}
   .seemore svg{width:12px;height:12px} .card.overflowing .seemore{display:flex}
+  /* expand: the focused card becomes a wide sheet fixed to the window, so long answers and tables have room */
+  .card .xp{position:absolute;top:12px;right:12px;z-index:2;display:none;background:var(--surface)}
+  .card.scrolled .xp{box-shadow:-10px 0 8px 0 var(--surface)}
+  .card .xp:hover{background:linear-gradient(var(--ghost),var(--ghost)),var(--surface)}
+  .card .xp:focus-visible{box-shadow:0 0 0 1px var(--accent),0 0 6px 1px rgba(37,125,224,.6)}
+  .shead{display:none}
+  .card.on .xp,.card.lifted .xp{display:grid}
+  .card.on .acts{right:26px} .card.on .msg:first-child>.note{padding-right:28px} .card.lifted .ed{padding-right:28px}
+  .card.sheet{position:fixed;top:64px!important;left:auto;right:24px;width:min(760px,calc(100vw - 48px));translate:none;z-index:5;
+    box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop);transition:opacity .2s var(--ease);animation:sheetin .2s var(--ease);transform-origin:top right}
+  @keyframes sheetin{0%{opacity:0;transform:translateY(6px) scale(.985)}35%{opacity:1}}
+  .card.sheet .shead{display:block;flex:none;height:24px;margin:-2px 40px 12px 0;padding-left:12px;border-left:2px solid var(--ghost-2);color:var(--t2);
+    font-size:12px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card.sheet .xp:not(:focus-visible){box-shadow:none} .card.sheet .acts{right:-4px} .card.sheet .msg:first-child>.note,.card.sheet .ed{padding-right:0}
+  .card.sheet .inner{display:flex;flex-direction:column;max-height:calc(100vh - 88px);padding:20px}
+  .card.sheet .msgwrap{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+  .card.sheet .scroll{max-height:none;flex:0 1 auto;min-height:0;overscroll-behavior:contain}
+  .card.sheet .slot{flex:none} .card.sheet .xp{top:16px;right:16px}
+  .card.sheet .ed,.ui.pwide .tcard .ed,.ui.pwide .pnew .ed{max-height:min(40vh,420px)}
+  .card.sheet .body table,.ui.pwide .tcard .body table{font-size:13px}
+  .card.sheet .body th,.card.sheet .body td,.ui.pwide .tcard .body th,.ui.pwide .tcard .body td{padding:6px 10px}
 
   .msg{position:relative} .msg+.msg{margin-top:12px}
   .who{position:relative;display:flex;align-items:center;gap:8px;height:28px;margin:-4px 0 2px}
@@ -202,11 +225,19 @@
   .body a{color:var(--accent-text);text-underline-offset:2px}
   .body code{font:12.5px ${MONO};background:var(--code);border-radius:4px;padding:1px 4px}
   .body pre{font:12px/1.5 ${MONO};background:var(--code);border-radius:8px;padding:9px 11px;margin:6px 0;white-space:pre;overflow-x:auto}
-  .body pre code{background:none;padding:0} .body pre code.hljs{background:none;padding:0}
+  .body pre code{background:none;padding:0} .body pre code.hljs{background:none;padding:0;color:var(--t1)}
+  .hljs-keyword,.hljs-doctag,.hljs-template-tag,.hljs-template-variable,.hljs-type,.hljs-variable.language_{color:var(--hk)}
+  .hljs-title,.hljs-title.class_,.hljs-title.function_{color:var(--hf)}
+  .hljs-attr,.hljs-attribute,.hljs-literal,.hljs-meta,.hljs-number,.hljs-operator,.hljs-variable,.hljs-selector-attr,.hljs-selector-class,.hljs-selector-id,.hljs-section{color:var(--ha)}
+  .hljs-string,.hljs-regexp,.hljs-meta .hljs-string{color:var(--hs)} .hljs-built_in,.hljs-symbol{color:var(--hb)}
+  .hljs-comment,.hljs-code,.hljs-formula{color:var(--hc)} .hljs-name,.hljs-quote,.hljs-selector-tag,.hljs-selector-pseudo,.hljs-addition{color:var(--hn)}
+  .hljs-deletion{color:var(--hk)} .hljs-emphasis{font-style:italic} .hljs-strong,.hljs-section{font-weight:600}
   .body .katex-display{margin:6px 0;overflow-x:auto;overflow-y:hidden}
   .body .tex{font:12px ${MONO};color:var(--t2)} .body .tex.disp{display:block;margin:6px 0;white-space:pre-wrap}
-  .body .tbl{overflow-x:auto;margin:6px 0}
-  .body table{border-collapse:collapse;font-size:12.5px;width:100%}
+  .body .tbl{overflow-x:auto;margin:6px 0;--cover:var(--rowbg,var(--surface));
+    background:linear-gradient(to right,var(--cover) 40%,transparent) 0 0/36px 100% no-repeat local,linear-gradient(to left,var(--cover) 40%,transparent) 100% 0/36px 100% no-repeat local,
+      linear-gradient(to right,var(--edge),transparent) 0 0/14px 100% no-repeat scroll,linear-gradient(to left,var(--edge),transparent) 100% 0/14px 100% no-repeat scroll}
+  .body table{border-collapse:collapse;font-size:12.5px;width:100%;overflow-wrap:break-word}   /* whole words: a table too wide for the card scrolls sideways */
   .body th,.body td{border-bottom:1px solid var(--line);padding:4px 7px;text-align:left;vertical-align:top} .body th{color:var(--t2);font-weight:520}
   .note{font-size:12.5px;color:var(--t3)}
   .thinking{font-size:14px;font-weight:450;background:linear-gradient(90deg,var(--t3) 0%,var(--t3) 35%,var(--t1) 50%,var(--t3) 65%,var(--t3) 100%);background-size:300% 100%;
@@ -237,7 +268,9 @@
 
   .panel{position:fixed;top:0;right:0;bottom:0;width:320px;background:var(--surface);box-shadow:inset 1px 0 0 var(--line);display:flex;flex-direction:column;z-index:30;
     translate:100% 0;visibility:hidden;transition:translate .3s var(--ease),visibility 0s .3s}
-  .ui.panel-open .panel{translate:0 0;visibility:visible;transition:translate .3s var(--ease)}
+  .ui.panel-open .panel{translate:0 0;visibility:visible;transition:translate .3s var(--ease),width .3s var(--ease)}
+  .ui.pwide .panel{width:min(760px,calc(100vw - 140px));box-shadow:inset 1px 0 0 var(--line),var(--sh-pop)}
+  .ui.pwide.panel-open .top{right:calc(min(760px,100vw - 140px) + 16px)}
   .ph{display:flex;align-items:center;gap:2px;height:56px;padding:0 10px 0 18px;flex:none}
   .ph h3{margin:0;font:520 14px/20px ${SANS}} .ph .n{color:var(--t3);font-size:13px;margin:0 auto 0 8px;font-variant-numeric:tabular-nums}
   .plist{overflow:auto;flex:1;padding:4px 0 40px;scrollbar-width:thin}
@@ -266,7 +299,7 @@
   .toast button:hover{background:var(--ghost)} .toast button:empty{display:none}
   .pastebox{position:fixed;top:15%;left:10%;width:80%;height:60%;z-index:80;background:var(--surface);color:var(--t1);border:0;border-radius:14px;padding:14px;
     font:12px/1.5 ${MONO};box-shadow:0 0 0 1px var(--accent),var(--sh-pop)}
-  @media (max-width:700px){.panel{width:100%} .ui.panel-open .top{right:16px}}
+  @media (max-width:700px){.panel,.ui.pwide .panel{width:100%} .ui.panel-open .top,.ui.pwide.panel-open .top{right:16px;opacity:0;pointer-events:none} #pwide{display:none}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}`;
 
   const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
@@ -284,6 +317,8 @@
     filter: svg('<path d="M4 6h16M7 12h10M10 18h4"/>'),
     down: svg('<path d="M12 5v14M6 13l6 6 6-6"/>', 'stroke-width="2"'),
     caret: svg('<path d="m7 10 5 5 5-5"/>', 'class="caret" stroke-width="2"'),
+    expand: svg('<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>'),
+    shrink: svg('<path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/>'),
     copy: svg('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
     codex: svg('<path d="M7 8l4 4-4 4M13 16h4"/>', 'stroke-width="2.2"'),
     spark: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l1.6 6.2L20 6l-4.4 4.8L22 12l-6.4 1.2L20 18l-6.4-2.2L12 22l-1.6-6.2L4 18l4.4-4.8L2 12l6.4-1.2L4 6l6.4 2.2z"/></svg>',
@@ -304,6 +339,7 @@
     <div class="rail" id="rail"></div>
     <aside class="panel" id="panel" aria-label="Comments">
       <div class="ph"><h3>Comments</h3><span class="n" id="pcount"></span>
+        <button class="ib" id="pwide" title="Expand" aria-label="Expand" aria-pressed="false">${I.expand}</button>
         <button class="ib" id="filterBtn" title="Filter" aria-label="Filter">${I.filter}</button>
         <button class="ib" id="pmoreBtn" title="More" aria-label="More">${I.dots}</button>
         <button class="ib" id="pclose" title="Close" aria-label="Close">${I.x}</button></div>
@@ -377,7 +413,7 @@
     return false;
   }
   const katexReady = () => loadLib('katex', () => !!(window.katex && window.katex.renderToString), KATEX + 'katex.min.js', [[KATEX + 'katex.min.css', true]]);
-  const hljsReady = () => loadLib('hljs', () => !!(window.hljs && window.hljs.highlightElement), HLJS + 'highlight.min.js', [[HLJS + 'styles/github-dark.min.css', false]]);
+  const hljsReady = () => loadLib('hljs', () => !!(window.hljs && window.hljs.highlightElement), HLJS + 'highlight.min.js', []);
   function renderTex(tex, display, raw) {
     if (katexReady()) { try { return window.katex.renderToString(tex, { displayMode: display, throwOnError: false, output: 'htmlAndMathml' }); } catch (e) {} }
     return '<span class="tex' + (display ? ' disp' : '') + '">' + esc(raw) + '</span>';
@@ -712,6 +748,17 @@
   }
   const railEls = new Map(), panelEls = new Map();
   let stack = [];
+  // Expanded views. `wide`: the focused margin card is a wide sheet. `pwide`: the comments panel is wide.
+  // Both are view state only: nothing is rebuilt, so typed text, focus and a streaming answer carry over.
+  // `wide` holds the id of the thread it was turned on for, so moving to another thread or a new comment starts at normal size.
+  let wide = null, pwide = false;
+  const focusId = () => draft ? DRAFT : active;
+  function setWide(on) { wide = on ? focusId() : null; renderRail(); }
+  function setPanelWide(on) {
+    pwide = on; ui.classList.toggle('pwide', on);
+    const b = $('pwide'), label = on ? 'Collapse' : 'Expand';
+    b.innerHTML = on ? I.shrink : I.expand; b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(on));
+  }
 
   /* ===================== cards ===================== */
   let BRIDGE = false, MODELS = null;
@@ -744,6 +791,11 @@
     else if (!BRIDGE && pendingQuestions(t).length) h += `<div class="msg"><div class="note">Not answered yet. Use “Copy questions” in the Comments panel and paste them into any Claude chat.</div></div>`;
     return h;
   }
+  function caretEnd(ed) {   // focus a box and put the caret after any text already in it
+    ed.focus({ preventScroll: true });
+    if (!ed.firstChild) return;
+    try { const sel = root.getSelection ? root.getSelection() : document.getSelection(), r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); } catch (e) {}
+  }
   function makeField(id, bare) {
     const f = document.createElement('div'); f.className = 'field' + (bare ? ' bare' : '');
     const ph = id ? 'Reply…' : 'Ask Claude…';
@@ -755,7 +807,8 @@
     const upd = () => { const ok = !!text(); send.classList.toggle('ready', ok); send.disabled = !ok; };
     const dkey = id || DRAFT;
     if (drafts[dkey] && id) { ed.textContent = drafts[dkey]; upd(); }
-    ed.addEventListener('input', () => { if (!text()) ed.textContent = ''; upd(); if (id) { if (text()) drafts[id] = ed.innerText; else delete drafts[id]; persistDrafts(); } });
+    else if (!id && draft && draft.text) { ed.textContent = draft.text; upd(); }
+    ed.addEventListener('input', () => { if (!text()) ed.textContent = ''; upd(); if (id) { if (text()) drafts[id] = ed.innerText; else delete drafts[id]; persistDrafts(); } else if (draft) draft.text = text() ? ed.innerText : ''; });
     ed.addEventListener('paste', e => { e.preventDefault(); const s = (e.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, s); });
     ed.addEventListener('focus', () => f.classList.add('focus'));
     ed.addEventListener('blur', () => setTimeout(() => { if (!f.contains(root.activeElement) && !text()) f.classList.remove('focus'); }, 120));
@@ -765,7 +818,7 @@
     ed.addEventListener('keydown', e => {
       e.stopPropagation();
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); }
-      if (e.key === 'Escape') { e.preventDefault(); if (draft) cancelDraft(); else { active = null; render(); } }
+      if (e.key === 'Escape') { e.preventDefault(); if (wide && wide === focusId()) setWide(false); else if (draft) cancelDraft(); else { active = null; render(); } }
     });
     const mb = f.querySelector('.model'); if (mb) mb.addEventListener('click', e => { e.stopPropagation(); openModelMenu(mb); });
     return f;
@@ -773,7 +826,8 @@
   function makeCard(kind, id) {
     const el = document.createElement('div'); el.className = kind + ' enter'; el.dataset.t = id;
     el.innerHTML = kind === 'card'
-      ? '<div class="inner"><div class="msgwrap"><div class="scroll"><div class="msgs"></div></div></div><div class="slot"></div></div><button class="seemore" tabindex="-1">' + I.down + 'See more</button>'
+      ? '<div class="inner"><div class="shead"></div><div class="msgwrap"><div class="scroll"><div class="msgs"></div></div><button class="seemore" tabindex="-1">' + I.down + 'See more</button></div><div class="slot"></div></div>'
+        + '<button class="ib xp" title="Expand" aria-label="Expand" aria-pressed="false">' + I.expand + '</button>'
       : '<div class="quote"></div><div class="scroll"><div class="msgs"></div></div><div class="rtag" hidden>' + I.check + 'Resolved</div><div class="slot"></div>';
     el.addEventListener('mouseenter', () => { if (!active) applyMarkState(el.dataset.t); });
     el.addEventListener('mouseleave', () => { if (!active) applyMarkState(null); });
@@ -782,12 +836,15 @@
       const b = e.target.closest('[data-act]');
       if (b) { e.stopPropagation(); act(tid, b.dataset.act, b); return; }
       if (e.target.closest('.field,a,.seemore')) return;
-      if (active !== tid) { draft = null; activate(tid, panelOpen()); }
+      if (active !== tid) { if (draft) cancelDraft(); activate(tid, panelOpen()); }
     });
     const sc = el.querySelector('.scroll');
     if (kind === 'card') {
       sc.addEventListener('scroll', () => overflowCheck(el), { passive: true });
       el.querySelector('.seemore').addEventListener('click', e => { e.stopPropagation(); sc.scrollBy({ top: sc.clientHeight * 0.8, behavior: reduced() ? 'auto' : 'smooth' }); });
+      const xp = el.querySelector('.xp');
+      xp.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });   // keep the caret in the reply box
+      xp.addEventListener('click', e => { e.stopPropagation(); setWide(!el.classList.contains('sheet')); });
     }
     return el;
   }
@@ -796,6 +853,7 @@
     const focused = el.classList.contains('on') || el.classList.contains('lifted');
     el.classList.toggle('clipped', !focused && sc.scrollHeight > sc.clientHeight + 4);
     el.classList.toggle('overflowing', focused && sc.scrollHeight - sc.clientHeight - sc.scrollTop > 8);
+    el.classList.toggle('scrolled', sc.scrollTop > 24);
   }
   function fillCard(el, id, wantField) {
     const msgs = el.querySelector('.msgs'), h = id === DRAFT ? '' : msgsHTML(id);
@@ -828,6 +886,16 @@
   }
   function pageOrigin() { const r = host.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY }; }
 
+  // The stored label of a text highlight is its raw text, so words from neighbouring table cells run together.
+  function sheetLabel(id) {
+    const stored = (id === DRAFT ? draft.label : threads[id].label) || '';
+    const marks = [...content.querySelectorAll('mark.az-hl[data-tid="' + id + '"]')]; if (!marks.length) return stored;
+    const BLOCK = 'td,th,li,p,dt,dd,h1,h2,h3,h4,h5,h6,blockquote,pre,div';
+    let out = '', prev = null;
+    marks.forEach(m => { const b = m.closest(BLOCK); out += (prev && b !== prev ? ' · ' : '') + m.textContent; prev = b; });
+    out = normWS(out).trim();
+    return out.length > 140 ? out.slice(0, 138) + '…' : out;
+  }
   function renderRail() {
     const show = railFits && !panelOpen();
     const o = pageOrigin();
@@ -838,26 +906,38 @@
     const keep = new Set(items.map(i => i.id));
     for (const [k, el] of [...railEls]) if (!keep.has(k)) { show ? leave(el, railEls, k) : (el.remove(), railEls.delete(k)); }
     let focusEd = null; const fresh = [];
+    const sheetId = wide && wide === focusId() ? wide : null;
     items.forEach(it => {
       let el = railEls.get(it.id);
       if (!el) { el = makeCard('card', it.id); rail.appendChild(el); railEls.set(it.id, el); fresh.push(el); el.style.transition = 'none'; sizeWatch.observe(el); }
       const isFocus = it.id === DRAFT || it.id === active;
       el.classList.toggle('lifted', it.id === DRAFT);
       el.classList.toggle('on', it.id === active);
+      const sheet = it.id === sheetId;
+      if (el.classList.contains('sheet') !== sheet) {
+        // a sheet is fixed to the window and a card sits in the page: switch without animating between the two
+        if (!fresh.includes(el)) { fresh.push(el); el.style.transition = 'none'; }
+        el.classList.toggle('sheet', sheet);
+        const xp = el.querySelector('.xp'), label = sheet ? 'Collapse' : 'Expand';
+        xp.innerHTML = sheet ? I.shrink : I.expand; xp.title = label; xp.setAttribute('aria-label', label); xp.setAttribute('aria-pressed', String(sheet));
+      }
+      if (sheet) { const sh = el.querySelector('.shead'), lb = sheetLabel(it.id); if (sh.textContent !== lb) sh.textContent = lb; }
       if (!isFocus) { const sc = el.querySelector('.scroll'); if (sc) sc.scrollTop = 0; }
       const f = fillCard(el, it.id, isFocus && (it.id === DRAFT || !threads[it.id].resolved));
       if (f && it.id === DRAFT) focusEd = f.querySelector('.ed');
     });
     // the focused card sits level with its anchor; the rest make room above and below it
-    const els = items.map(i => railEls.get(i.id)), pos = items.map(i => i.box.top - o.y);
-    let fi = items.findIndex(i => i.id === (draft ? DRAFT : active)); if (fi < 0) fi = 0;
-    for (let i = fi + 1; i < items.length; i++) pos[i] = Math.max(pos[i], pos[i - 1] + els[i - 1].offsetHeight + 8);
+    // a sheet is out of the column, so the other cards are spaced as if it were not there
+    const flow = items.filter(i => i.id !== sheetId);
+    const els = flow.map(i => railEls.get(i.id)), pos = flow.map(i => i.box.top - o.y);
+    let fi = flow.findIndex(i => i.id === (draft ? DRAFT : active)); if (fi < 0) fi = 0;
+    for (let i = fi + 1; i < flow.length; i++) pos[i] = Math.max(pos[i], pos[i - 1] + els[i - 1].offsetHeight + 8);
     for (let i = fi - 1; i >= 0; i--) pos[i] = Math.min(pos[i], pos[i + 1] - els[i].offsetHeight - 8);
-    els.forEach((el, i) => { el._base = pos[i]; el._abottom = items[i].box.bottom - o.y; el.classList.remove('pinned'); });
+    els.forEach((el, i) => { el._base = pos[i]; el._abottom = flow[i].box.bottom - o.y; el.classList.remove('pinned'); });
     stack = els;
     pin(false);
     if (fresh.length) { void rail.offsetHeight; fresh.forEach(el => { el.style.transition = ''; }); requestAnimationFrame(() => fresh.forEach(el => el.classList.remove('enter'))); }
-    if (focusEd) focusEd.focus({ preventScroll: true });
+    if (focusEd) caretEnd(focusEd);
   }
   /* The focused card stays on screen while its anchor is; cards below are pushed along, so nothing overlaps. */
   function pin(fromScroll) {
@@ -911,16 +991,22 @@
         const f = makeField(null, false); pn.appendChild(f); focusEd = f.querySelector('.ed');
       }
     } else if (pn._d) { pn._d = null; pn.hidden = true; pn.innerHTML = ''; }
-    if (focusEd) focusEd.focus({ preventScroll: true });
+    if (focusEd) caretEnd(focusEd);
   }
   function render() {
     if (draft && !railFits && !panelOpen()) setPanel(true, true);
     if (active && !railFits && !panelOpen()) setPanel(true, true);
+    // every way focus leaves a thread (Escape, a click outside, resolve, delete, another thread, a new comment) lands here
+    if (wide && (wide !== focusId() || !railFits || panelOpen())) wide = null;
     layoutBoxes(); renderPanel(); renderRail(); applyMarkState();
   }
   function refreshAll() { for (const el of railEls.values()) el._h = null; for (const el of panelEls.values()) el._h = null; render(); }
   function setPanel(open, quiet) {
+    // A narrow window has no card column, so the panel is the only place a focused thread can show.
+    // Closing it lets go of the thread; otherwise the next render opens the panel again at once.
+    if (!open && !railFits) { if (draft) cancelDraft(); else if (active) deactivate(); }
     ui.classList.toggle('panel-open', open); HTML.classList.toggle('az-panel', open);
+    if (!open && pwide) setTimeout(() => { if (!panelOpen()) setPanelWide(false); }, reduced() ? 0 : 320);   // after it has slid out
     if (!quiet) render();
     prime();
   }
@@ -969,6 +1055,7 @@
       if (d.target) targets[id] = d.target;
       const el = railEls.get(DRAFT);             // the new-comment card becomes the thread's card: same element, no jump
       if (el) { railEls.delete(DRAFT); el.dataset.t = id; railEls.set(id, el); el.querySelector('.slot').innerHTML = ''; el._h = null; }
+      if (wide === DRAFT) wide = id;
       draft = null;
     }
     const t = threads[id];
@@ -982,11 +1069,13 @@
     else toast('Saved. Copy the questions from the Comments panel to ask Claude.', 'Copy', copyQuestions);
   }
   function cancelDraft() {
-    const hadText = draft && draft.anchor.type === 'text';
-    if (draft && draft.box) draft.box.remove();
+    const d = draft, hadText = d && d.anchor.type === 'text', typed = d && (d.text || '').trim();
+    if (d && d.box) d.box.remove();
     draft = null; active = null;
     if (hadText) syncMarks();
     render();
+    // Escape, a click on the page or closing the panel all land here. Typed words are never lost for good.
+    if (typed) toast('Comment discarded', 'Undo', () => startDraft(d), 8000);   // the words ride on `d`, so the reopened box has them
   }
   function startDraft(d) {
     if (draft) cancelDraft();
@@ -998,8 +1087,11 @@
   /* ===================== selection → one Comment button ===================== */
   const selbar = $('selbar'); let pendingRange = null, suppressClick = 0;
   let mode = 'select';
+  // A drag that starts in a card (selecting answer text) and ends on the page is not a click on the page.
+  let downInUI = false;
+  document.addEventListener('mousedown', e => { downInUI = fromUI(e); }, true);
   document.addEventListener('mouseup', e => {
-    if (mode !== 'select' || fromUI(e)) return;
+    if (mode !== 'select' || fromUI(e) || downInUI) return;
     setTimeout(() => {
       const s = document.getSelection();
       if (!s || s.isCollapsed || !s.rangeCount) { selbar.classList.remove('show'); return; }
@@ -1135,11 +1227,11 @@
     if (!active) applyMarkState(id);
   }, { passive: true });
   document.addEventListener('click', e => {
-    if (Date.now() - suppressClick < 400 || fromUI(e) || mode !== 'select') return;
+    if (Date.now() - suppressClick < 400 || fromUI(e) || downInUI || mode !== 'select') return;
     const s = document.getSelection(); if (s && !s.isCollapsed && s.toString().trim()) return;
     const m = e.target.closest && e.target.closest('mark.az-hl');
     const id = m ? m.dataset.tid : boxAt(e.clientX, e.clientY);
-    if (id && id !== DRAFT && threads[id] && !threads[id].resolved) { draft = null; syncMarks(); activate(id, false); return; }
+    if (id && id !== DRAFT && threads[id] && !threads[id].resolved) { if (draft) cancelDraft(); syncMarks(); activate(id, false); return; }
     if (draft) cancelDraft(); else if (active) deactivate();
   });
   document.addEventListener('keydown', e => {
@@ -1153,7 +1245,7 @@
       e.preventDefault(); showPick(); return;
     }
     const k = e.key.toLowerCase();
-    if (k === 'escape') { if (mode !== 'select') setMode('select'); else if (draft) cancelDraft(); else if (active) deactivate(); else if (panelOpen()) setPanel(false); return; }
+    if (k === 'escape') { if (mode !== 'select') setMode('select'); else if (wide && wide === focusId()) setWide(false); else if (draft) cancelDraft(); else if (active) deactivate(); else if (panelOpen()) setPanel(false); return; }
     if (k === 'v') setMode('select'); else if (k === 'r') setMode('region'); else if (k === 'e') setMode('element');
   });
 
@@ -1172,16 +1264,16 @@
     if (m !== 'select') { selbar.classList.remove('show'); toast(m === 'region' ? 'Drag a box over anything' : 'Click a block · ↑ ↓ to pick bigger or smaller', 'Cancel', () => setMode('select')); }
   }
   let floating = null, onClose = null;
-  function openMenu(btn, items, closed) {
+  function openMenu(btn, items, closed, fromLeft) {   // fromLeft: the menu starts at the button's left edge (a button at the left of a card)
     closeMenus();
     const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
     if (!items.some(it => it && it.icon)) m.classList.add('noicons');
     m.innerHTML = items.map((it, i) => !it ? '<hr>' : it.head ? `<h5>${esc(it.head)}</h5>` : `<button role="menuitem" data-i="${i}" class="${it.sel ? 'sel' : ''} ${it.danger ? 'danger' : ''}" ${it.disabled ? 'disabled' : ''}><span class="ic">${it.icon || ''}</span><span class="tx">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><kbd>${it.key || ''}</kbd><span class="chk">${I.check}</span></button>`).join('');
     ui.appendChild(m);
     const r = btn.getBoundingClientRect();
-    const left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth));
+    const left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, fromLeft ? r.left : r.right - m.offsetWidth)), side = fromLeft ? ' left' : ' right';
     const below = r.bottom + 6 + m.offsetHeight < innerHeight;
-    Object.assign(m.style, { left: left + 'px', top: (below ? r.bottom + 6 : Math.max(8, r.top - 6 - m.offsetHeight)) + 'px', transformOrigin: below ? 'top right' : 'bottom right' });
+    Object.assign(m.style, { left: left + 'px', top: (below ? r.bottom + 6 : Math.max(8, r.top - 6 - m.offsetHeight)) + 'px', transformOrigin: (below ? 'top' : 'bottom') + side });
     m.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); const it = items[b.dataset.i]; closeMenus(); it.run && it.run(); });
     btn.setAttribute('aria-expanded', 'true');
     floating = { m, btn }; onClose = closed || null;
@@ -1196,6 +1288,7 @@
   $('modeBtn').addEventListener('click', e => { e.stopPropagation(); if (floating && floating.btn === $('modeBtn')) { closeMenus(); return; } openMenu($('modeBtn'), MODES.map(x => ({ label: x.label, sub: x.sub, icon: x.icon, key: x.key, sel: x.id === mode, run: () => setMode(x.id) }))); });
   $('listBtn').addEventListener('click', () => setPanel(!panelOpen()));
   $('pclose').addEventListener('click', () => setPanel(false));
+  $('pwide').addEventListener('click', () => setPanelWide(!pwide));
   $('filterBtn').addEventListener('click', e => { e.stopPropagation(); openMenu($('filterBtn'), ['open', 'resolved', 'all'].map(f => ({ label: f[0].toUpperCase() + f.slice(1), sel: filter === f, run: () => { filter = f; render(); } }))); });
   $('pmoreBtn').addEventListener('click', e => {
     e.stopPropagation();
@@ -1275,7 +1368,7 @@ ${JSON.stringify(batch, null, 2)}`;
         cur.efforts.forEach(ef => items.push({ label: ef, sel: choice.effort === ef, run: () => { choice.effort = ef; writeLS(CHOICEKEY, choice); root.querySelectorAll('.model').forEach(x => x.innerHTML = `${esc(modelShort())} ${I.caret}`); } }));
       }
     }
-    openMenu(btn, items);
+    openMenu(btn, items, null, true);
   }
 
   /* ===================== auto-answer bridge (optional) ===================== */

@@ -401,11 +401,14 @@
       const s = document.createElement('style'); s.setAttribute('data-az-fonts', href); s.textContent = faces; document.head.appendChild(s);
     }).catch(() => {});
   }
+  const cssIn = new Set();
   function loadLib(name, test, js, css) {
+    // The stylesheet goes into the cards even when the doc loaded the library itself: the doc's own
+    // copy of the sheet cannot reach inside the cards, and without it every formula shows twice.
+    if (!cssIn.has(name)) { cssIn.add(name); css.forEach(([href, fonts]) => { addCss(href, root); if (fonts && !document.querySelector('style[data-az-fonts="' + href + '"]')) addFonts(href); }); }
     if (test()) return true;
     if (libs[name]) return false;
     libs[name] = 'loading';
-    css.forEach(([href, fonts]) => { addCss(href, root); if (fonts && !document.querySelector('style[data-az-fonts="' + href + '"]')) addFonts(href); });
     const sc = document.createElement('script'); sc.src = js; sc.async = true;
     sc.onload = () => { libs[name] = test() ? 'ok' : 'fail'; refreshAll(); };
     sc.onerror = () => { libs[name] = 'fail'; };

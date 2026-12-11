@@ -188,23 +188,25 @@
     background:var(--popover);box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop);font:500 12px/1 ${SANS};color:var(--t1);cursor:pointer}
   .seemore svg{width:12px;height:12px} .card.overflowing .seemore{display:flex}
   /* expand: the focused card becomes a wide sheet fixed to the window, so long answers and tables have room */
-  .card .xp{position:absolute;top:12px;right:12px;z-index:2;display:none;background:var(--surface)}
-  .card.scrolled .xp{box-shadow:-10px 0 8px 0 var(--surface)}
-  .card .xp:hover{background:linear-gradient(var(--ghost),var(--ghost)),var(--surface)}
-  .card .xp:focus-visible{box-shadow:0 0 0 1px var(--accent),0 0 6px 1px rgba(37,125,224,.6)}
+  /* Resolve and Expand sit pinned at the card's top right, so they never scroll away with a long answer */
+  .card .ctl{position:absolute;top:12px;right:12px;z-index:2;display:none;gap:2px;border-radius:8px;background:var(--surface)}
+  .card.scrolled .ctl{box-shadow:-10px 0 8px 0 var(--surface)}
+  .card .ctl .ib:hover{background:linear-gradient(var(--ghost),var(--ghost)),var(--surface)}
+  .card .ctl .ib:focus-visible{box-shadow:0 0 0 1px var(--accent),0 0 6px 1px rgba(37,125,224,.6)}
+  .card.on .ctl,.card.lifted .ctl{display:flex} .card.lifted .rv{display:none}
+  .card .acts{display:none}
   .shead{display:none}
-  .card.on .xp,.card.lifted .xp{display:grid}
-  .card.on .acts{right:26px} .card.on .msg:first-child>.note{padding-right:28px} .card.lifted .ed{padding-right:28px}
+  .card.on .msg:first-child>.who{padding-right:56px} .card.on .msg:first-child>.note{padding-right:56px} .card.lifted .ed{padding-right:28px}
   .card.sheet{position:fixed;top:64px!important;left:auto;right:24px;width:min(760px,calc(100vw - 48px));translate:none;z-index:5;
     box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop);transition:opacity .2s var(--ease);animation:sheetin .2s var(--ease);transform-origin:top right}
   @keyframes sheetin{0%{opacity:0;transform:translateY(6px) scale(.985)}35%{opacity:1}}
-  .card.sheet .shead{display:block;flex:none;height:24px;margin:-2px 40px 12px 0;padding-left:12px;border-left:2px solid var(--ghost-2);color:var(--t2);
+  .card.sheet .shead{display:block;flex:none;height:24px;margin:-2px 72px 12px 0;padding-left:12px;border-left:2px solid var(--ghost-2);color:var(--t2);
     font-size:12px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .card.sheet .xp:not(:focus-visible){box-shadow:none} .card.sheet .acts{right:-4px} .card.sheet .msg:first-child>.note,.card.sheet .ed{padding-right:0}
+  .card.sheet .ctl{box-shadow:none} .card.sheet .msg:first-child>.who,.card.sheet .msg:first-child>.note,.card.sheet .ed{padding-right:0}
   .card.sheet .inner{display:flex;flex-direction:column;max-height:calc(100vh - 88px);padding:20px}
   .card.sheet .msgwrap{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
   .card.sheet .scroll{max-height:none;flex:0 1 auto;min-height:0;overscroll-behavior:contain}
-  .card.sheet .slot{flex:none} .card.sheet .xp{top:16px;right:16px}
+  .card.sheet .slot{flex:none} .card.sheet .ctl{top:16px;right:16px}
   .card.sheet .ed,.ui.pwide .tcard .ed,.ui.pwide .pnew .ed{max-height:min(40vh,420px)}
   .card.sheet .body table,.ui.pwide .tcard .body table{font-size:13px}
   .card.sheet .body th,.card.sheet .body td,.ui.pwide .tcard .body th,.ui.pwide .tcard .body td{padding:6px 10px}
@@ -830,7 +832,8 @@
     const el = document.createElement('div'); el.className = kind + ' enter'; el.dataset.t = id;
     el.innerHTML = kind === 'card'
       ? '<div class="inner"><div class="shead"></div><div class="msgwrap"><div class="scroll"><div class="msgs"></div></div><button class="seemore" tabindex="-1">' + I.down + 'See more</button></div><div class="slot"></div></div>'
-        + '<button class="ib xp" title="Expand" aria-label="Expand" aria-pressed="false">' + I.expand + '</button>'
+        + '<div class="ctl" role="toolbar" aria-label="Comment actions"><button class="ib rv" data-act="resolve" title="Resolve" aria-label="Resolve">' + I.resolve + '</button>'
+        + '<button class="ib xp" title="Expand" aria-label="Expand" aria-pressed="false">' + I.expand + '</button></div>'
       : '<div class="quote"></div><div class="scroll"><div class="msgs"></div></div><div class="rtag" hidden>' + I.check + 'Resolved</div><div class="slot"></div>';
     el.addEventListener('mouseenter', () => { if (!active) applyMarkState(el.dataset.t); });
     el.addEventListener('mouseleave', () => { if (!active) applyMarkState(null); });
@@ -846,7 +849,7 @@
       sc.addEventListener('scroll', () => overflowCheck(el), { passive: true });
       el.querySelector('.seemore').addEventListener('click', e => { e.stopPropagation(); sc.scrollBy({ top: sc.clientHeight * 0.8, behavior: reduced() ? 'auto' : 'smooth' }); });
       const xp = el.querySelector('.xp');
-      xp.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });   // keep the caret in the reply box
+      el.querySelector('.ctl').addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });   // keep the caret in the reply box
       xp.addEventListener('click', e => { e.stopPropagation(); setWide(!el.classList.contains('sheet')); });
     }
     return el;

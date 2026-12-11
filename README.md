@@ -28,6 +28,7 @@ Everything stays on your machine: draft questions live in the browser, answers i
 - Wide tables keep whole words and show a soft shadow where more columns hide; code colours suit light and dark docs.
 - Fixes: selecting answer text no longer closes the card, "See more" no longer covers the reply box, the model menu stays inside its card, and the panel's close button works on narrow windows.
 - 2.1.1: math in answers no longer shows twice on docs that load KaTeX themselves.
+- 2.1.2: Resolve stays pinned at the top of an open comment, next to Expand, so you never scroll back up to find it.
 
 ## What's new in 2.0
 

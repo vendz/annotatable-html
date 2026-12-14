@@ -1,0 +1,76 @@
+#!/bin/bash
+# Opens a doc (or, with no argument, the home page of all docs) in your browser.
+# Starts the docs helper first if it is not running. The helper stops by itself about
+# ANNOT_IDLE_EXIT_MIN minutes after the last doc tab closes, so no port stays open.
+#   annotated-docs-open                      → home page
+#   annotated-docs-open ~/annotated-docs/x.md
+#   annotated-docs-open /some/project/docs/y.html   (the folder is linked into the docs home as "@docs")
+# Over SSH, or with no screen, it prints the address and the port to forward instead of opening it.
+set -u
+DOCS_HOME="${ANNOT_DOCS_HOME:-$HOME/annotated-docs}"
+PORT="${ANNOT_PORT:-4318}"
+IDLE_MIN="${ANNOT_IDLE_EXIT_MIN:-10}"
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd -P)"
+BRIDGE="$HERE/../annotate-bridge.js"
+if [ "$(uname)" = "Darwin" ]; then LOG="$HOME/Library/Logs/annotated-docs.log"
+else LOG="${XDG_STATE_HOME:-$HOME/.local/state}/annotated-docs.log"; mkdir -p "$(dirname "$LOG")"; fi
+# Apps started from Finder get a bare PATH; the helper needs node, claude, codex and rg.
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+fail() {
+  echo "Annotated Docs: $1" >&2
+  [ "$(uname)" = "Darwin" ] && osascript -e "display notification \"$1\" with title \"Annotated Docs\"" >/dev/null 2>&1
+  exit 1
+}
+command -v node >/dev/null 2>&1 || fail "Node.js is needed (https://nodejs.org)."
+mkdir -p "$DOCS_HOME" || fail "cannot create the docs folder $DOCS_HOME"
+REAL_HOME="$(cd "$DOCS_HOME" && pwd -P)"
+alive() { curl -s -m 1 "http://127.0.0.1:$PORT/__annot/ping" | grep -q "\"root\":\"$REAL_HOME\""; }
+
+if ! alive; then
+  # Start the helper fully detached. Change folder as its own step: a "cd && node &" list runs
+  # inside an extra background shell that keeps the caller's output open until the helper exits,
+  # so an app that called us would wait forever.
+  (
+    cd "$REAL_HOME" || exit 1
+    ANNOT_NO_OPEN=1 ANNOT_IDLE_EXIT_MIN="$IDLE_MIN" exec nohup node "$BRIDGE" "$PORT" </dev/null >>"$LOG" 2>&1
+  ) &
+  for _ in $(seq 1 50); do alive && break; sleep 0.2; done
+  alive || fail "the docs helper did not start (port $PORT busy?). Details: $LOG"
+fi
+
+url="http://127.0.0.1:$PORT/"
+target="${1:-}"
+if [ -n "$target" ]; then
+  [ -e "$target" ] || [ -d "$(dirname "$target")" ] || fail "no such doc: $target"
+  dir="$(cd "$(dirname "$target")" && pwd -P)"
+  file="$(basename "$target")"
+  name="${file%.*}"; ext="${file##*.}"
+  if [ "$ext" = "md" ]; then suffix=""; else suffix=".$ext"; fi
+  if [ "$dir" = "$REAL_HOME" ]; then
+    url="$url$name$suffix"
+  else
+    # A doc in a project folder: reuse the "@name" link that already points at that folder, or make one.
+    mount=""
+    for l in "$REAL_HOME"/@*; do
+      [ -L "$l" ] && [ "$(cd "$l" 2>/dev/null && pwd -P)" = "$dir" ] && { mount="$(basename "$l")"; break; }
+    done
+    if [ -z "$mount" ]; then
+      stem="$(basename "$dir" | LC_ALL=C tr -c 'A-Za-z0-9._\n-' '-')"
+      mount="@$stem"; n=2
+      while [ -e "$REAL_HOME/$mount" ]; do mount="@$stem-$n"; n=$((n + 1)); done
+      ln -s "$dir" "$REAL_HOME/$mount"
+    fi
+    url="$url$mount/$name$suffix"
+  fi
+fi
+
+# ANNOT_PRINT_ONLY=1 prints the address instead of opening it (for tests and scripts).
+if [ -n "${ANNOT_PRINT_ONLY:-}" ]; then echo "$url"; exit 0; fi
+if [ -n "${SSH_CONNECTION:-}${SSH_TTY:-}" ]; then
+  echo "$url"
+  echo "On your own computer, forward the port first:  ssh -N -L $PORT:127.0.0.1:$PORT <this host>"
+  echo "The helper stops by itself about $IDLE_MIN minutes after the last doc tab closes."
+elif [ "$(uname)" = "Darwin" ]; then open "$url"
+elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null 2>&1; then xdg-open "$url" >/dev/null 2>&1 &
+else echo "$url"; fi

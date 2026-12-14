@@ -1,0 +1,192 @@
+/* Shared style for reference docs, modeled on claude.ai docs. Link it; never fork it per doc.
+   Building blocks: h1, p.meta (span chips), p, h2, h3, h4, ul/ol, .table (+ .wide) > table (td.num),
+   aside.note (+ .warn), figure > .mermaid + figcaption, details > summary, pre/code, hr.
+   doc.js adds the section rail on the left and renders Mermaid. */
+
+:root {
+  --bg: #ffffff;
+  --ink: #1f1e1d;
+  --muted: #6b6a68;
+  --rule: #ebebea;
+  --tint: #f3f3f2;
+  --accent: #1757ac;
+  --warn: #b3261e;
+  --serif: "Anthropic Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --sans: "Anthropic Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Anthropic Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --measure: 672px;
+  --wide: 880px;
+  --gutter: 24px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0b0b; --ink: #ededed; --muted: #939393; --rule: #1f1f1f;
+    --tint: #171717; --accent: #6aabf1; --warn: #f2a097;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0b0b; --ink: #ededed; --muted: #939393; --rule: #1f1f1f;
+  --tint: #171717; --accent: #6aabf1; --warn: #f2a097;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* One centered column. Only .table.wide and wide diagrams may extend past it. */
+main {
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin: 64px auto 160px;
+  padding: 0 var(--gutter);
+}
+
+h1, h2, h3 { font-family: var(--serif); font-weight: 400; font-feature-settings: "liga"; }
+h1 { font-size: 32px; line-height: 1.2; margin: 0 0 0.25em; }
+h2 { font-size: 22px; line-height: 1.3; margin: 1.6em 0 0.5em; }
+h3 { font-size: 18px; line-height: 1.35; margin: 1.4em 0 0.4em; }
+h4 { font: 600 16px/1.4 var(--sans); margin: 1.3em 0 0.3em; }
+
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.meta span { background: var(--tint); border-radius: 4px; padding: 1px 7px; }
+
+p { margin: 0 0 0.6em; }
+ul, ol { margin: 0 0 0.6em; padding-left: 30px; }
+li { padding: 4px 0; }
+li > ul, li > ol { margin: 4px 0 0; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
+}
+a:hover { text-decoration-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 2em 0; }
+
+/* Tables: header row tinted, hairline rows. Add .wide to let a text-heavy table extend past the column. */
+.table { overflow-x: auto; margin: 12px 0 16px; }
+.table.wide {
+  width: min(var(--wide), 100vw - 2 * var(--gutter));
+  margin-left: calc((100% - min(var(--wide), 100vw - 2 * var(--gutter))) / 2);
+}
+table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.45; }
+th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+th { font-weight: 400; color: var(--muted); background: var(--tint); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Images never wider than the column; tall screenshots keep their proportions. */
+main img { max-width: 100%; height: auto; }
+
+/* The home page list of docs: title and folder on the left, then the date and two quiet text actions. */
+.doc-filter {
+  width: 100%; margin: 8px 0 24px; padding: 8px 12px; font: 15px/1.4 var(--sans); color: var(--ink);
+  background: var(--bg); border: 1px solid var(--rule); border-radius: 8px;
+}
+.doc-filter:focus { outline: none; border-color: var(--muted); }
+.doc-list { list-style: none; margin: 0 0 32px; padding: 0; }
+.doc-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 16px;
+  padding: 10px 0; border-top: 1px solid var(--rule);
+}
+.doc-list li:last-child { border-bottom: 1px solid var(--rule); }
+.doc-list a { text-decoration: none; min-width: 0; }
+.doc-list .t { display: block; color: var(--ink); font-weight: 500; }
+.doc-list a:hover .t { color: var(--accent); }
+.doc-list .s { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-list .s .bad { color: var(--warn); }
+.doc-list .d { font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.doc-list .x { display: flex; gap: 14px; }
+main .doc-list .x button { border: 0; background: none; padding: 2px 0; font: 13px/1.4 var(--sans); color: var(--muted); white-space: nowrap; }
+main .doc-list .x button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+main .doc-list .x button.del:hover { color: var(--warn); }
+@media (max-width: 600px) {
+  .doc-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .doc-list .x { grid-column: 1 / -1; }
+}
+
+/* Buttons on kit pages (for example the home page list). */
+main button {
+  font: 500 13px/1 var(--sans); color: var(--muted); background: var(--bg);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 5px 9px; cursor: pointer;
+}
+main button:hover { color: var(--ink); border-color: var(--muted); }
+main h2 small { display: block; margin-top: 2px; font: 13px/1.4 var(--sans); color: var(--muted); }
+
+/* One quiet aside. .warn for a risk. */
+aside.note { margin: 16px 0; padding: 2px 0 2px 16px; border-left: 2px solid var(--rule); }
+aside.note.warn { border-left-color: var(--warn); }
+aside.note > :last-child { margin-bottom: 0; }
+
+/* Diagrams: centered in the column, no frame. doc.js sizes them. */
+figure { margin: 24px 0; }
+figure .mermaid { text-align: center; overflow-x: auto; }
+figure .mermaid svg { display: inline-block; vertical-align: top; }
+figure .mermaid:not([data-processed]) { visibility: hidden; height: 120px; }
+/* If Mermaid cannot load (offline), show the diagram source as a code block. */
+figure .mermaid.failed { visibility: visible; height: auto; text-align: left; white-space: pre; font: 13.5px/1.55 var(--mono); background: var(--tint); border-radius: 8px; padding: 12px 16px; }
+figcaption { margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; }
+
+details { margin: 12px 0; }
+summary { cursor: pointer; font-weight: 500; color: var(--muted); padding: 4px 0; }
+summary:hover, details[open] > summary { color: var(--ink); }
+details > :not(summary):first-of-type { margin-top: 8px; }
+
+code { font: 0.875em var(--mono); background: var(--tint); border-radius: 4px; padding: 0.1em 0.35em; }
+pre { font: 13.5px/1.55 var(--mono); background: var(--tint); border-radius: 8px; padding: 12px 16px; overflow-x: auto; margin: 12px 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.has-copy { position: relative; padding-right: 72px; }
+pre .copy {
+  position: absolute; top: 8px; right: 8px;
+  font: 500 12px/1 var(--sans); color: var(--muted);
+  background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; cursor: pointer;
+}
+pre .copy:hover { color: var(--ink); }
+
+/* Math (KaTeX). Display math sits left, like the text, and scrolls if wide. */
+.katex { font-size: 1.05em; }
+.katex-display { margin: 12px 0; text-align: left; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.katex-display > .katex { text-align: left; }
+
+/* Hand-drawn SVG figures: use currentColor and these classes, never fixed colors. */
+figure > svg { display: block; margin: 0 auto; max-width: 100%; height: auto; color: var(--ink); }
+figure svg .muted { color: var(--muted); }
+figure svg .accent { color: var(--accent); }
+figure svg .warn { color: var(--warn); }
+
+/* Section rail (built by doc.js): one tick per h2 at the left edge, titles on hover. */
+.doc-rail { position: fixed; left: 0; top: 50%; transform: translateY(-50%); z-index: 20; padding: 12px 14px; }
+.doc-rail .ticks { display: flex; flex-direction: column; gap: 6px; }
+.doc-rail .ticks span { display: block; width: 12px; height: 1.5px; background: var(--muted); opacity: 0.55; transition: width .15s, opacity .15s; }
+.doc-rail .ticks span.on { width: 16px; background: var(--ink); opacity: 1; }
+.doc-rail ol {
+  position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  list-style: none; margin: 0; padding: 6px; width: 260px;
+  background: var(--bg); border: 1px solid var(--rule); border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  opacity: 0; visibility: hidden; transition: opacity .12s;
+}
+.doc-rail:hover ol, .doc-rail:focus-within ol { opacity: 1; visibility: visible; }
+.doc-rail li { padding: 0; }
+.doc-rail a { display: block; padding: 5px 8px; border-radius: 6px; font-size: 13.5px; line-height: 1.35; color: var(--muted); text-decoration: none; }
+.doc-rail a:hover { background: var(--tint); color: var(--ink); }
+.doc-rail a.on { color: var(--ink); }
+@media (max-width: 899px) { .doc-rail { display: none; } }
+@media (prefers-reduced-motion: reduce) { .doc-rail * { transition: none; } }
+
+@media (max-width: 600px) {
+  :root { --gutter: 20px; }
+  main { margin-top: 64px; }
+  h1 { font-size: 28px; }
+}
+@media print {
+  .doc-rail { display: none; }
+  main { margin: 0 auto; }
+}

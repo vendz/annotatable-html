@@ -1,0 +1,36 @@
+#!/bin/bash
+# Optional, macOS only: builds "Annotated Docs.app" in ~/Applications. The app only calls this
+# skill's opener, so it is a launcher you can find in Spotlight or keep in the Dock, and it shows
+# up under "Open With" for .md and .html files. Run it again after moving the skill.
+set -eu
+[ "$(uname)" = "Darwin" ] || { echo "The app is for macOS. Elsewhere, run annotated-docs-open." >&2; exit 1; }
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd -P)"
+OPENER="$HERE/annotated-docs-open"
+APP="${1:-$HOME/Applications/Annotated Docs.app}"
+mkdir -p "$(dirname "$APP")"
+SRC="$(mktemp -t annotated-docs).applescript"
+cat > "$SRC" <<EOF
+-- "Annotated Docs": opens your docs home, or the doc you open with it, through the skill's opener.
+on run
+	do shell script "/bin/bash " & quoted form of "$OPENER" & " > /dev/null 2>&1 &"
+end run
+on open theItems
+	repeat with anItem in theItems
+		do shell script "/bin/bash " & quoted form of "$OPENER" & " " & quoted form of (POSIX path of anItem) & " > /dev/null 2>&1 &"
+	end repeat
+end open
+EOF
+rm -rf "$APP"
+osacompile -o "$APP" "$SRC"
+rm -f "$SRC"
+P="$APP/Contents/Info.plist"; PB=/usr/libexec/PlistBuddy
+$PB -c "Set :CFBundleIdentifier local.annotated-docs" "$P" 2>/dev/null || $PB -c "Add :CFBundleIdentifier string local.annotated-docs" "$P"
+$PB -c "Delete :CFBundleDocumentTypes" "$P" 2>/dev/null || true
+$PB -c "Add :CFBundleDocumentTypes array" -c "Add :CFBundleDocumentTypes:0 dict" \
+    -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string Doc" -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Viewer" \
+    -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Alternate" -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" \
+    -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string net.daringfireball.markdown" \
+    -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:1 string public.html" "$P"
+codesign --force -s - "$APP" >/dev/null 2>&1
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
+echo "Built $APP"

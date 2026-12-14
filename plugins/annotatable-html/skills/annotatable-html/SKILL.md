@@ -1,22 +1,22 @@
 ---
 name: annotatable-html
-description: An addon that adds pinned comment threads to any HTML page or site, new or existing. Use when the user asks for it, in words like "make this annotatable", "add annotations", "add comment threads", "let me comment on this page", or "let me ask questions on the page", or on every HTML page you make when the user's own instructions (CLAUDE.md, AGENTS.md) make it the default. Without either, do not add it just because the output is a doc, spec, report, dashboard, diagram, or other HTML meant to be read.
+description: Annotated docs. Writes docs, specs, reports and explainers as content-only Markdown that a shared kit renders (one clean look, diagrams, math) with pinned comment threads Claude or Codex answer in place; also adds those threads to any HTML page. Use when the user asks for an annotatable doc or page ("make this annotatable", "add comment threads", "let me comment on it", "let me ask questions on the page"), or for every doc and HTML page when the user's own instructions (CLAUDE.md, AGENTS.md) make it the default. Without either, do not add it just because the output is meant to be read.
 ---
 
 # Annotatable HTML
 
 ## Overview
 
-An addon that makes an HTML page **annotatable**: the user selects words, draws a box over a diagram, or picks a block (a paragraph, a table, a node inside a Mermaid or SVG diagram), asks a question, and Claude or Codex answers in a card beside it: a cross-session Q&A layer. No API key; an optional local helper (the bridge) makes answers automatic.
+Docs the user can talk back to. A doc is one Markdown file; a small local helper renders it through the shared kit in this skill's `assets/` (layout, styles, diagrams, math, comment engine), so one kit change updates every doc. On the page the user selects words, draws a box over a diagram, or picks a block (a paragraph, a table, a node inside a Mermaid or SVG diagram), asks a question, and Claude or Codex answers in a card beside it. No API key: answers use the user's own Claude Code or Codex login. The same comment engine also attaches to any HTML page.
 
-Version 2.0 looks and moves like the comments in claude.ai docs: margin cards next to what they point at, a Comments panel, a flat amber highlight, no pins or dock.
+The comments look and move like the ones in claude.ai docs: margin cards next to what they point at, a Comments panel, a flat amber highlight.
 
-**Opt-in, unless the user made it the default.** Add it when the user asks ("make this annotatable", "let me comment on it", "add threads", "annotate this"), or on every HTML page you make when their own instructions say it is the default. Otherwise a doc, spec or report is not by itself a reason to add it.
+**Opt-in, unless the user made it the default.** Use it when the user asks ("make this annotatable", "let me comment on it", "add threads", "annotate this"), or for every doc and HTML page when their own instructions say it is the default.
 
 ## When to use
 
-- The user says "make this annotatable", "add comment threads", "let me comment on it", "let me ask questions on the page", or names this feature, for a new page or an existing one.
-- The user's instructions make it the default: then add it to every new HTML page or site you make, without being asked.
+- The user says "make this annotatable", "add comment threads", "let me comment on it", "let me ask questions on the page", or names this feature, for a new doc or page or an existing one.
+- The user's instructions make it the default: then write every doc in this format and add comments to every new HTML page, without being asked.
 
 **When NOT to use:** any HTML the user did not ask to annotate and whose instructions do not make it the default, however doc-like it is. Also not on pages published to claude.ai, because the local bridge cannot reach them.
 
@@ -42,51 +42,44 @@ Version 2.0 looks and moves like the comments in claude.ai docs: margin cards ne
 - **Theme** follows the doc's own background (light or dark), not the OS. Override with `ANNOTATE_CONFIG = { theme: 'light' | 'dark' }`.
 - **Deep link:** focusing a thread sets `#az=<id>` in the URL; opening that link focuses the thread.
 - Answer style: plain English, concise, no jargon, no file/function names unless the reader asks. The rules live in the bridge's answer prompt and in the Copy batch text.
-- Assets live in this skill's `assets/`: `annotate.js` (self-mounting engine), `annotate-bridge.js` (Node helper), `threads.template.js`, `open-docs.command.template` (shared launcher), `open-doc.command.template` (per-doc launcher).
+- Assets live in this skill's `assets/`: `annotate.js` (self-mounting engine), `annotate-bridge.js` (the helper), `render-doc.js` + `vendor/` (Markdown docs), `bin/` (opener, app source, HTML-to-Markdown converter), `threads.template.js`.
 
-## How to implement (shared-folder model, the default)
+## How to implement (content-only docs + shared kit, the default)
 
-All annotated docs live in **one shared home: `~/annotated-docs/`**. The engine lives there **once** (symlinked to this skill's `assets/`, so it cannot go stale), with one bridge and one launcher. Per doc you add only two small files, no engine copies.
+A doc is **content only**. Everything else (layout, styles, components, diagrams, math, the comment engine) is the **shared kit**, served live by one helper, so a kit change updates every doc at once. Nothing is copied into doc folders.
 
-1. **Ensure the shared home exists** (create once; skip if present):
+- **The kit** (all in this skill's `assets/`): `annotate.js` (comments), `doc-layout.html` + `doc.css` + `doc.js` (the look, section rail, diagrams, math), `render-doc.js` + `vendor/markdown-it.min.js` (Markdown → page). The helper serves them at `/_kit/…`. Any page's own `annotate.js` / `doc.css` / `doc.js` request also gets the kit's current file, so old HTML docs and old engine copies in project folders never go stale.
+- **The helper** (`annotate-bridge.js`) runs **on demand**: `assets/bin/annotated-docs-open` starts it if needed (port 4318, root `~/annotated-docs`, logs to `~/Library/Logs/annotated-docs.log`), and it exits about 10 minutes after the last doc tab closes (`ANNOT_IDLE_EXIT_MIN`). No login service, no Terminal window, no port open while no doc is open. It refuses requests whose Host header is not `127.0.0.1` / `localhost` (blocks DNS rebinding).
+- **The "Annotated Docs" app** (optional, macOS): `bash "<this skill>/assets/bin/make-mac-app"` builds `~/Applications/Annotated Docs.app`, which only calls the opener. Open it for the home page; "Open With → Annotated Docs" on any `.md` / `.html` doc. `Open annotated docs (live).command` in the docs home does the same.
+
+1. **Write the doc** as `~/annotated-docs/<name>.md` in the format under "Writing a doc" below. Front matter needs at least `title:`; the home page lists only Markdown files that have it.
+2. **Comments file:** none needed. The helper writes `<name>-threads.js` on the first answer.
+3. **Project folder:** linked automatically from the session that wrote the doc (see "What the model knows"). Link by hand only when the doc is about a folder that session did not run in:
    ```bash
-   mkdir -p ~/annotated-docs && cd ~/annotated-docs \
-     && ln -sf ~/.claude/skills/annotatable-html/assets/annotate.js . \
-     && ln -sf ~/.claude/skills/annotatable-html/assets/annotate-bridge.js . \
-     && cp ~/.claude/skills/annotatable-html/assets/open-docs.command.template "Open annotated docs (live).command" \
-     && chmod +x "Open annotated docs (live).command"
+   node "<this skill>/assets/annotate-bridge.js" --link ~/annotated-docs/<name>.md "<project folder>"
    ```
-2. **Add the doc**: write two files into that folder:
-   - `<name>.html`: **put the readable content inside a `<main>`** (or `<article>`, or an element with `class="wrap"`) so anchoring has a scope; end the body with the two scripts (**threads file FIRST**):
-     ```html
-     <main>… your content …</main>
-     <script src="<name>-threads.js"></script>
-     <script src="annotate.js"></script>
-     ```
-     Wide tables and diagrams: wrap them in an element with `overflow-x:auto` so they scroll sideways; boxes drawn on them then scroll with them. For Mermaid, render with `flowchart: { useMaxWidth: false }` and don't put the diagram in a flex container that can shrink it; a squeezed diagram has unreadable labels.
-   - `<name>-threads.js`: copy `assets/threads.template.js` to this name. Only the `window.ANNOTATE_THREADS = {}` line matters.
-   The bridge auto-lists every `<name>.html` on its index; no per-doc launcher needed.
-3. **Link the doc to the folder it was built from, now, in this same step.** This is the most-skipped step, and skipping it is silent: an unlinked doc answers from its own text only, so questions the text doesn't cover get "the doc doesn't say".
-   - **Link whenever files on disk fed the doc:** a codebase, course slides or notebooks, an assignment, a writeup's working folder, notes, a scratch folder holding the chat's inputs. Use the folder you were working in (the repo root inside a git repo). No need to ask the user.
-     ```bash
-     node ~/annotated-docs/annotate-bridge.js --link ~/annotated-docs/<name>.html \
-       "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-     ```
-     It works whether or not the bridge is running. It prints `✓ linked …` or `✗ link failed: …` and exits non-zero on failure. Read the output.
-   - **The doc describes a project you don't have open** (e.g. you're working directly in `~/annotated-docs`): ask the user for the path before finishing.
-   - **Skip only when nothing on disk fed the doc**: it came purely from the chat or your own knowledge.
-4. **Anchoring is automatic:** the content scope is `main`, `article`, `.wrap`, else `<body>`. Picking works on paragraphs, headings, list items, table cells/rows/tables, figures, images, `[data-annot]`, `.node/.card/.step/.box`, and nodes inside SVG diagrams (Mermaid `g.node`, or the smallest group holding a shape and its label). Override via `window.ANNOTATE_CONFIG = { contentSelector, threadsVar, theme }` before `annotate.js`.
-5. **Launch it live (default):** run `node annotate-bridge.js "<name>.html"` inside `~/annotated-docs/` so it opens ready. Tell the user: **next time double-click `Open annotated docs (live).command`** → index of all docs → click one. Auto-answers use the user's Claude Code subscription via `claude -p` or their Codex login via `codex exec` (no API key; the CLI must be on PATH and logged in; the bridge unsets `ANTHROPIC_API_KEY` for the child). After changing `annotate-bridge.js`, restart the running bridge (it is a long-lived process).
-6. **Tell the user the loop:** select words → **Comment**, or `R` to box something, `E` to pick a block → type → the answer streams into the card. Opening the raw `file://` (no launcher) is copy-paste mode: questions are saved, the card says how to get an answer, and the Comments panel's `⋯` → **Copy questions** gives a block to paste into any chat (Claude writes the threads file → reload).
+4. **Open it for the user:** `bash "<this skill>/assets/bin/annotated-docs-open" ~/annotated-docs/<name>.md`. `<this skill>` is the folder this SKILL.md is in. Over SSH (or with no screen) the opener prints the address and the `ssh -L` port forward to run on the user's own computer. It opens `http://127.0.0.1:4318/<name>`. For tests, `ANNOT_PRINT_ONLY=1` prints the address instead of opening it.
+5. **A doc that belongs in a project folder:** write it there as `<name>.md`, then open it with the opener. The opener links that folder into the docs home as `@<folder>` (a symlink), and the doc is served at `/@<folder>/<name>`. Its comments and sidecar files stay in the project folder.
+6. **Tell the user the loop:** select words → **Comment**, or `R` to box something, `E` to pick a block → type → the answer streams into the card.
 
-**Docs outside the shared home:** copy `annotate.js` (+ `annotate-bridge.js` and a per-doc `open-doc.command.template`) next to the file instead of symlinking. For one portable file, inline `annotate.js` in a `<script>` and seed `window.ANNOTATE_THREADS = {}` before it.
+**Old HTML docs** keep working unchanged: served as-is, with the current kit engine. `assets/bin/html-to-doc-md.py in.html > out.md` converts a doc built from the kit's HTML building blocks into a Markdown doc.
+
+**After changing the helper's own code** (`annotate-bridge.js`, `render-doc.js`), stop the running helper; the next open starts the new code. Kit files (`annotate.js`, `doc.css`, `doc.js`, `doc-layout.html`) apply on the next page load with no restart.
 
 ## How the bridge answers (speed + session continuity)
 
 The model only **writes the answer text**; the bridge streams it to the page and then writes it into `<name>-threads.js` itself (~3–4s per answer, first words in ~1–2s).
 
-Per doc the bridge keeps `<name>.sessions.json` (bridge-internal, don't hand-edit): `{ v:2, bases:{ claude, codex }, threads:{ <id>:{ backend, id } } }`.
-- **A base session per backend**, primed once per doc by reading `<name>.html` and, if linked, the folder's own CLAUDE.md / AGENTS.md / STATUS.md / README plus its top-level layout. The page asks for this (`POST /__annot/prime`) when the reader starts a comment or opens the panel, not on every page view.
+**What the model knows when it answers.** Without this, answers were generic: the model saw only a 140-character label.
+- **The highlight in context.** With each question the page sends a `context` object: the section path (h1 › h2 › h3), the highlighted text in full, the passage it sits in, and the blocks just before and after (inside the same h2). Math is sent as its LaTeX (KaTeX renders every formula three times, which reads as noise), tables as one row per line, code with its line breaks, Mermaid as its source (`doc.js` keeps it in `data-src`). Every turn carries it, follow-ups too.
+- **Why the doc exists.** Before priming, the bridge finds the Claude Code or Codex session that made the doc: the transcript that mentions `<name>.md` or `<name>.html` first (`rg` over every `~/.claude*/projects`, `$CLAUDE_CONFIG_DIR/projects`, `~/.codex/sessions`, plus `ANNOT_TRANSCRIPT_DIRS`; subagent and the bridge's own answer sessions are skipped). It writes `<name>.origin.json` (which transcript) and `<name>.origin.md`: the reader's messages in full, the assistant's replies shortened, "[written here]" markers. For a long many-topic session it keeps only the stretch around the doc. The model reads it first and may Grep the full transcript.
+- **The code and data.** If the doc has no `.project.json`, the origin session's working folder is linked automatically (not the home folder or the docs home). A manual `--link` or 🔗 still wins.
+- **Fresh memory.** A base session records the doc version it read (`basesAt`: the later of the doc's and the origin brief's change time). If either changed, the next question re-primes. A thread resumed after a change is told to re-read the doc.
+- **Model and style.** Default model is Opus (`CLAUDE_MODELS`, the page's saved choice key is `annot::model2`). Style rules ask for the direct answer first, then a real explanation tied to the highlight's words and numbers.
+- **Debugging.** `ANNOT_LOG_PROMPTS=<file>` appends every prompt sent to a model. `ANNOT_NO_OPEN=1` starts the bridge without opening a browser tab (use it for any automated or test run).
+
+Per doc the bridge keeps `<name>.sessions.json` (bridge-internal, don't hand-edit): `{ v:2, bases:{ claude, codex }, basesAt:{ claude, codex }, threads:{ <id>:{ backend, id, docAt } } }`.
+- **A base session per backend**, primed per doc version by reading the origin brief, then the linked folder's own CLAUDE.md / AGENTS.md / STATUS.md / README plus its top-level layout, then `<name>.html`. The page asks for this (`POST /__annot/prime`) when the reader starts a comment or opens the panel, not on every page view.
 - **One session per thread.** A new thread forks the base; a follow-up resumes the thread's own session and sends only the new question.
 - **Every question names the linked folder's current path** (or says none is linked).
 - **Switching backend mid-thread** forks the other backend's base and replays the thread history in the prompt.
@@ -135,8 +128,9 @@ window.ANNOTATE_THREADS = {
 
 ## Common mistakes
 
-- **Copying the engine into each doc's folder** instead of using the shared symlinked home → stale copies. Use the shared home.
-- **Opening the doc by double-clicking the `.html`** (`file://`) → copy-paste mode, no auto-answer. Use the launcher so it's served from `127.0.0.1`.
+- **Copying the engine (or `doc.css` / `doc.js`) next to a doc or page** → it goes stale. The helper serves the current kit to every page; never copy it.
+- **Opening a doc as a file** (`file://`, or a Markdown file in an editor) → no kit and no answers. Open it with the opener or the Annotated Docs app so the helper serves it from `127.0.0.1`.
+- **Writing HTML, styles or scripts into a Markdown doc**, or a `.md` without `title:` front matter → it bypasses the kit or is left off the home page.
 - **Putting `annotate.js` before the threads file** → answers won't load. Threads file goes **first**.
 - **Editing `label`/`anchor` when answering** → the mark won't re-locate. Copy them exactly; only append to `messages[]`.
 - **Letting the model edit `<name>-threads.js`** in the bridge path → answers slow back down to 12–18s. The model returns text only; the bridge writes the file.
@@ -144,7 +138,8 @@ window.ANNOTATE_THREADS = {
 - **Re-adding a doc-moving layout** (shifting the content only once a card exists) → the first comment shoves the page. The push depends on window width only.
 - **Rebuilding cards with `innerHTML` on every update** → cards jump instead of gliding and drafts get wiped. Keep one element per thread.
 - **Counting text offsets with `Range.toString()`** → includes `<style>` text (Mermaid) and breaks every selection below a diagram. Count in the text index.
-- **Forgetting `chmod +x`** on the launcher → double-click won't run it.
+- **Leaving a helper running or adding launchers / login services** → a port stays open for no reason. The opener starts the helper on demand and it stops by itself.
+- **Starting the helper as `cd … && node … &`** from a script → that runs in an extra background shell that holds the caller's output open, so the Annotated Docs app waits forever. Change folder as its own step, then `exec` node (see the opener).
 - **Dropping `--safe-mode`** from the bridge's `claude -p` calls → every answer reloads the full skill/MCP/hook set and takes minutes.
 - **Not linking a doc whose source files are on disk** → answers come from the doc's own text only, with no error. Treat linking as step 3 of doc creation.
 - **Editing `<name>.sessions.json` by hand** → don't; delete it if it's ever wrong.
@@ -159,3 +154,56 @@ window.ANNOTATE_THREADS = {
 ## Evolve this skill
 
 Treat this skill as living: **learn from how the user works across sessions and update yourself.** Whenever a session surfaces friction, a preference the user states, a better interaction, a bug in `annotate.js`/`annotate-bridge.js`, or a recurring request the current flow doesn't cover, improve the skill in place: edit the `assets/` files and this `SKILL.md` so the next use is better than the last. Keep the write-back contract and anchor schema backward-compatible (older `-threads.js` files must still load), verify changes in a browser before finishing, and briefly note what changed and why in your reply.
+
+## Writing a doc (the default for docs, reports, explainers, specs)
+
+Every reference doc uses one shared style, modeled on claude.ai docs: one centered 672px column, serif headings at regular weight, sans body text, white page (near-black in dark mode). Do not design a new look per doc.
+
+**A doc is one Markdown file:** `~/annotated-docs/<name>.md`, content only. The shared kit in this skill's `assets/` (`doc-layout.html`, `doc.css`, `doc.js`, and the comment engine) renders it on every page load, so never write HTML, CSS or scripts into a doc. Open it with the opener (below).
+
+```markdown
+---
+title: How the image cache works
+date: Dec 13, 2026
+sources: the vendor docs and our load tests
+---
+The key finding first, in two to four sentences. Define any label used below (for example
+**Docs** = the vendor's own documentation, **Inference** = my reading), then use it as plain text in parentheses.
+
+## A finding or question, as a plain sentence
+
+1. **The point in bold.** The evidence after it.
+
+| Item | Value |
+|---|---:|
+| Example | 1.25 |
+
+> [!WARNING]
+> **Risk:** where the claim can break.
+```
+
+**Building blocks.** Use only these:
+- Front matter: `title` (required), `date`, `sources`. They become the h1 and the chips under it.
+- `##` / `###` / `####` headings, paragraphs, lists, `---`. Four or more `##` sections get the section rail by themselves.
+- Tables. `---:` right-aligns a number column. A table with three or more text-heavy columns becomes wide by itself.
+- `> [!NOTE]` for an aside; `> [!WARNING]` for a risk.
+- Math: `\( inline \)`, `\[ display \]` or `$$ display $$`. Single dollar signs are plain text (prices are common).
+- Code fences with a language; they get a Copy button.
+- A ```` ```mermaid ```` fence for a diagram. An italic line right after it (`*What to notice.*`) is its caption.
+- `<details><summary>Full derivation</summary> … </details>` (blank lines around the Markdown inside) for long side detail.
+- A raw `<svg>` with `aria-label` for a hand-drawn figure, colors as `currentColor` or the classes `muted` / `accent` / `warn`; an italic line after it is its caption.
+
+**Diagrams.** `doc.js` draws them with the ELK layout: aligned rows, straight right-angle arrows, rounded boxes, page colors.
+- Prefer `flowchart TD`. Use `LR` only for four or fewer boxes in a row.
+- No `subgraph` groups: arrows cross the group titles. Put the grouping in the box label or the caption instead.
+- Ten boxes or fewer. Short labels (one to four words).
+- No `style`, `classDef`, `%%{init}%%`, or colors in the source.
+
+**Banned.** These are the patterns that made earlier docs look generated:
+- Any HTML, `<style>` or `<script>` beyond the building blocks above. If something is truly missing, add it to the kit for every doc.
+- Colored pills, badges, tags, or legends. Colored background boxes. Rainbow categories.
+- Cards around content, drop shadows, gradients, emoji, decorative icons.
+- ALL-CAPS labels, eyebrow text above headings, `01 / 02` numbering on content that is not a sequence.
+- Pages that scroll forever. Longer than about six screens: cut it, or fold detail into `details`.
+
+**Check before you hand it over.** Open it with the opener (`ANNOT_PRINT_ONLY=1` gives the address), screenshot that address with headless Playwright in light mode, dark mode, and at 390px wide, and look at each one. The text column must sit in the middle of the window, diagrams must be readable and not cut off, and the page must not scroll sideways.

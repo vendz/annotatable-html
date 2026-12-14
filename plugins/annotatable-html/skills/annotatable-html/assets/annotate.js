@@ -49,7 +49,7 @@
   }
 
   const KEY = 'annot::' + location.pathname;
-  const DELKEY = KEY + '::del', DRAFTKEY = KEY + '::drafts', CHOICEKEY = 'annot::model';
+  const DELKEY = KEY + '::del', DRAFTKEY = KEY + '::drafts', CHOICEKEY = 'annot::model2';   // '2': moved off the old Sonnet default once, to the new Opus default
   const ANSWERS = window[CFG.threadsVar] || {};
   const DRAFT = '__draft';
 
@@ -510,8 +510,25 @@
       const score = tailMatch(before, pre) + headMatch(after, suf);
       if (score > bestScore) { best = i; bestScore = score; }
     }
-    if (best < 0) return null;
+    if (best < 0) return locateIgnoringSpace(idx, anchor);
     const a = posToNode(idx.segs, map[best]), b = posToNode(idx.segs, map[best + ex.length - 1] + 1);
+    const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); return r;
+  }
+  // Fallback when the doc was re-laid out (for example converted to Markdown): the same words can
+  // come back with different spacing, such as a line break now sitting between two table cells.
+  // Match with every space removed, then map back to the real text.
+  function locateIgnoringSpace(idx, anchor) {
+    const strip = s => String(s || '').replace(/\s+/g, '');
+    const ex = strip(anchor.exact); if (ex.length < 4) return null;
+    const pre = strip(anchor.prefix), suf = strip(anchor.suffix);
+    const sp = idx.s || (idx.s = (() => { let t = '', m = []; for (let i = 0; i < idx.full.length; i++) if (!/\s/.test(idx.full[i])) { t += idx.full[i]; m.push(i); } return { t, m }; })());
+    let best = -1, bestScore = -1;
+    for (let i = sp.t.indexOf(ex); i >= 0; i = sp.t.indexOf(ex, i + 1)) {
+      const score = tailMatch(sp.t.slice(Math.max(0, i - pre.length), i), pre) + headMatch(sp.t.slice(i + ex.length, i + ex.length + suf.length), suf);
+      if (score > bestScore) { best = i; bestScore = score; }
+    }
+    if (best < 0) return null;
+    const a = posToNode(idx.segs, sp.m[best]), b = posToNode(idx.segs, sp.m[best + ex.length - 1] + 1);
     const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); return r;
   }
   // Offsets in the same text the index walks (it skips <style>/<script>, e.g. the style block inside
@@ -632,6 +649,104 @@
     let best = 'the top';
     content.querySelectorAll('h1,h2,h3,h4').forEach(h => { if (h.getBoundingClientRect().top <= clientTop + 20) best = h.textContent; });
     return normWS(best).trim().slice(0, 48);
+  }
+
+  /* ===================== what the reader is looking at, sent with each question ===================== */
+  // The label is a short preview for the card. The model gets this instead: the highlighted words
+  // in full, the section they sit in, and the passage around them, as clean text. Math becomes its
+  // LaTeX source (KaTeX renders every formula three times over, which reads as noise), tables become
+  // rows, diagrams become their source, code keeps its line breaks.
+  function cleanText(node) {
+    const root = node.cloneNode(true);
+    if (root.querySelectorAll) {
+      root.querySelectorAll('.katex').forEach(k => {
+        const tex = k.querySelector('annotation[encoding="application/x-tex"]');
+        const disp = k.parentNode && k.parentNode.classList && k.parentNode.classList.contains('katex-display');
+        if (tex) k.replaceWith(document.createTextNode(disp ? ' \\[' + tex.textContent.trim() + '\\] ' : '\\(' + tex.textContent.trim() + '\\)'));
+        else k.querySelectorAll('.katex-mathml').forEach(m => m.remove());
+      });
+      root.querySelectorAll('.mermaid').forEach(m => { const src = m.getAttribute('data-src'); if (src) m.replaceWith(Object.assign(document.createElement('pre'), { textContent: 'Diagram (Mermaid source):\n' + src })); });
+      root.querySelectorAll('svg[aria-label]').forEach(s => s.replaceWith(document.createTextNode('[Figure: ' + s.getAttribute('aria-label') + '] ')));
+    }
+    const segs = [];
+    const BLOCKS = /^(p|div|li|tr|h[1-6]|blockquote|figure|figcaption|table|thead|tbody|ul|ol|dl|dt|dd|aside|details|summary|section|header|main)$/;
+    const walk = n => {
+      if (n.nodeType === 3) { segs.push({ t: n.nodeValue }); return; }
+      if (n.nodeType !== 1 && n.nodeType !== 11) return;
+      const tag = n.nodeType === 1 ? n.tagName.toLowerCase() : '';
+      if (/^(script|style|button|template|az-annotate|az-box)$/.test(tag)) return;
+      if (tag === 'br') { segs.push({ t: '\n' }); return; }
+      if (tag === 'pre') {
+        const c = n.cloneNode(true); c.querySelectorAll('button').forEach(b => b.remove());   // e.g. a Copy button
+        segs.push({ t: '\n' }, { t: c.textContent.replace(/\n+$/, ''), raw: true }, { t: '\n' }); return;
+      }
+      const block = BLOCKS.test(tag);
+      if (block) segs.push({ t: '\n' });
+      if (tag === 'li') segs.push({ t: '- ' });
+      if (tag === 'td' || tag === 'th') segs.push({ t: ' | ' });
+      n.childNodes.forEach(walk);
+      if (block) segs.push({ t: '\n' });
+    };
+    walk(root);
+    const tidy = s => s.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
+      .replace(/(^|\n) ?\| /g, '$1| ').replace(/(\| [^\n]*)\n\n(?=\| )/g, '$1\n');   // one line per table row
+    let out = '', buf = '';
+    segs.forEach(g => { if (g.raw) { out += tidy(buf) + g.t; buf = ''; } else buf += g.t; });
+    return (out + tidy(buf)).trim();
+  }
+  function sectionPath(node) {
+    const heads = [...content.querySelectorAll('h1,h2,h3,h4')], seen = {};
+    for (const h of heads) {
+      if (!(h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) && h !== node) break;
+      const lvl = +h.tagName[1]; seen[lvl] = normWS(h.textContent).trim();
+      for (let l = lvl + 1; l <= 4; l++) delete seen[l];
+    }
+    return [1, 2, 3, 4].map(l => seen[l]).filter(Boolean).join(' › ');
+  }
+  // The direct child of the content area that holds the node: one paragraph, list, table, figure…
+  function topBlock(node) {
+    let el = node.nodeType === 1 ? node : node.parentNode;
+    while (el && el.parentNode && el.parentNode !== content) el = el.parentNode;
+    return el && el.parentNode === content ? el : null;
+  }
+  function neighbours(top, dir, max) {
+    const out = []; let n = 0, el = top;
+    while ((el = dir < 0 ? el.previousElementSibling : el.nextElementSibling) && n < max) {
+      if (/^(script|style|az-annotate|az-box)$/i.test(el.tagName)) continue;
+      if (/^H[12]$/.test(el.tagName)) break;          // stay inside the section
+      const t = cleanText(el); if (!t) continue;
+      dir < 0 ? out.unshift(t) : out.push(t); n += t.length;
+    }
+    return out.join('\n\n');
+  }
+  function passageContext(id) {
+    const t = threads[id]; if (!t || !t.anchor) return null;
+    const a = t.anchor;
+    let node = null, selected = '';
+    if (a.type === 'text') {
+      const marks = content.querySelectorAll('mark.az-hl[data-tid="' + CSS.escape(id) + '"]');
+      if (marks.length) {
+        const r = document.createRange(); r.setStartBefore(marks[0]); r.setEndAfter(marks[marks.length - 1]);
+        node = marks[0]; selected = cleanText(r.cloneContents());
+      } else selected = a.exact || '';
+    } else if (a.type === 'element') {
+      node = elFromAnchor(a); if (node) selected = cleanText(node);
+    } else if (a.type === 'region') {
+      const b = regionRect(a), box = { left: b.left, top: b.top, right: b.left + b.width, bottom: b.top + b.height };
+      const els = regionPieces(box);
+      if (els.length) { node = els[0]; selected = els.map(cleanText).filter(Boolean).join('\n\n'); }
+    }
+    if (!node) return selected ? { selected } : null;
+    const top = topBlock(node);
+    let passage = top ? cleanText(top) : '';
+    if (passage.length > 5000 && node.closest) {
+      // a long list or table: the item or row the highlight is in, plus the table's header row
+      const inner = node.closest('li, tr, dd, p, details') || node;
+      const head = inner.tagName === 'TR' ? inner.closest('table') && inner.closest('table').querySelector('tr') : null;
+      passage = (head && head !== inner ? cleanText(head) + '\n' : '') + cleanText(inner);
+    }
+    if (normWS(passage).trim() === normWS(selected).trim()) passage = '';   // the whole block was selected
+    return { section: sectionPath(node), selected, passage, before: top ? neighbours(top, -1, 1500) : '', after: top ? neighbours(top, 1, 1500) : '' };
   }
 
   /* ===================== marks + boxes in the host page ===================== */
@@ -1306,7 +1421,14 @@
   });
 
   /* ===================== copy questions (works without the bridge) ===================== */
-  function baseName() { return decodeURIComponent(location.pathname.split('/').pop() || '').replace(/\.html?$/i, '') || 'page'; }
+  // The doc's name for the helper: set by the kit layout for Markdown docs, else taken from the URL
+  // ("/name.html" or "/@mount/name.html"; the mount prefix is part of the name).
+  function baseName() {
+    if (CFG.base) return CFG.base;
+    const parts = decodeURIComponent(location.pathname).split('/').filter(Boolean);
+    const last = (parts.pop() || '').replace(/\.(html?|md)$/i, '') || 'page';
+    return parts.length && /^@/.test(parts[parts.length - 1]) ? parts[parts.length - 1] + '/' + last : last;
+  }
   function threadsFileName() { return baseName() + '-threads.js'; }
   function copyQuestions() {
     const batch = Object.entries(threads).filter(([, t]) => !t.resolved && pendingQuestions(t).length)
@@ -1406,9 +1528,11 @@ ${JSON.stringify(batch, null, 2)}`;
     answering[id] = { text: '', by }; render();
     let final = null, raf = 0;
     const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
+    let context = null;
+    try { context = passageContext(id); } catch (e) { console.warn('annotate: could not gather the passage', e); }
     try {
       const res = await fetch('/__annot/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ base: baseName(), id, label: t.label, anchor: t.anchor, view: viewSize(), questions, backend: choice && choice.backend, model: choice && choice.model, effort: choice && choice.effort, by, stream: true }) });
+        body: JSON.stringify({ base: baseName(), id, label: t.label, anchor: t.anchor, context, view: viewSize(), questions, backend: choice && choice.backend, model: choice && choice.model, effort: choice && choice.effort, by, stream: true }) });
       if (!res.ok || !res.body) throw new Error('bridge returned ' + res.status);
       const reader = res.body.getReader(), dec = new TextDecoder();
       let buf = '';
@@ -1437,6 +1561,8 @@ ${JSON.stringify(batch, null, 2)}`;
   async function detectBridge() {
     if (location.protocol === 'file:') return;
     try { const r = await fetch('/__annot/ping', { cache: 'no-store' }); BRIDGE = r.ok && !!(await r.json()).ok; } catch (e) { return; }
+    // Check in once a minute while this page is open, so an on-demand helper knows a doc is in use.
+    if (BRIDGE) setInterval(() => { fetch('/__annot/ping', { cache: 'no-store' }).catch(() => {}); }, 60 * 1000);
     if (!BRIDGE) return;
     try { const r = await fetch('/__annot/models', { cache: 'no-store' }); if (r.ok) MODELS = await r.json(); } catch (e) {}
     if (MODELS && !validChoice(choice)) { choice = defaultChoice(); if (choice) writeLS(CHOICEKEY, choice); }

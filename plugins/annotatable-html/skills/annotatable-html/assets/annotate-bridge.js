@@ -37,10 +37,39 @@ const LINK = (() => { const i = process.argv.indexOf('--link'); return i < 0 ? n
 if (LINK && LINK.doc && /[\\/]/.test(LINK.doc)) { try { process.chdir(path.dirname(path.resolve(expandHome(LINK.doc)))); } catch (e) {} }
 const ROOT = process.cwd();
 const PREFERRED = Number(process.env.ANNOT_PORT || (process.argv.find(a => /^\d+$/.test(a))) || 4317);
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.woff2': 'font/woff2' };
 const ANSWER_TIMEOUT_MS = 4 * 60 * 1000;
 
-const safeBase = b => typeof b === 'string' && /^[A-Za-z0-9._-]+$/.test(b) && !b.includes('..');
+// A doc's base name: "name" in the docs folder, or "@mount/name" inside a mounted project folder
+// (a link in the docs folder named "@mount" that points at that project's doc folder).
+const safeBase = b => typeof b === 'string' && /^(@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+$/.test(b) && !b.includes('..');
+// A doc is "<base>.md" (content only, rendered through the shared kit) or a legacy "<base>.html".
+function docFile(base) {
+  for (const ext of ['.md', '.html', '.htm']) { const f = path.join(ROOT, base + ext); try { if (fs.statSync(f).isFile()) return f; } catch (e) {} }
+  return null;
+}
+const docName = base => path.basename(docFile(base) || base + '.md');
+// The names a session would have used for the doc (it may have been HTML before it became Markdown).
+const docNeedles = base => { const n = path.basename(base); return [n + '.md', n + '.html']; };
+
+/* ---------------------------------- the shared kit ---------------------------------- */
+// Layout, styles, components and the comment engine live in the skills, not in the docs. Every
+// page gets them from here, so one change updates every doc. Legacy pages that load their own
+// copy of annotate.js / doc.css / doc.js get the kit's current file instead.
+const HERE = fs.realpathSync(__dirname);
+const KIT_DIRS = [HERE, ...(process.env.ANNOT_KIT_DIRS || '').split(':').filter(Boolean)];
+const KIT_FILES = new Set(['annotate.js', 'doc.css', 'doc.js']);
+function kitFile(name) {
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) return null;
+  for (const d of KIT_DIRS) { const f = path.join(d, name); if (fs.existsSync(f)) return f; }
+  return null;
+}
+let renderDocMod = null;
+function renderMarkdownDoc(base) {
+  renderDocMod = renderDocMod || require(path.join(HERE, 'render-doc.js'));
+  const layout = fs.readFileSync(kitFile('doc-layout.html'), 'utf8');
+  return renderDocMod.renderDoc({ file: path.join(ROOT, base + '.md'), kitUrl: '/_kit/', layout, threadsUrl: path.basename(base) + '-threads.js', base });
+}
 const safeId = id => typeof id === 'string' && /^[A-Za-z0-9]+$/.test(id);
 
 // Keyed queue: work under the same key runs strictly in order. The per-doc key guards the
@@ -74,9 +103,11 @@ function releaseSpawnSlot() {
 // same browser could fetch() these state-changing endpoints. Requests with no Origin header (curl,
 // the documented set-project example in SKILL.md) are still allowed.
 let SELF_ORIGIN = null;
+const LOOPBACK = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i;
 function originOk(req) {
   const origin = req.headers.origin;
-  return !origin || origin === SELF_ORIGIN;
+  if (!origin || origin === SELF_ORIGIN) return true;
+  try { const u = new URL(origin); return u.protocol === 'http:' && LOOPBACK.test(u.host); } catch (e) { return false; }
 }
 
 function send(res, code, body, type) { res.writeHead(code, { 'Content-Type': type || 'text/plain', 'Cache-Control': 'no-store' }); res.end(body); }
@@ -90,6 +121,21 @@ function readBody(req, limit, cb) {
 function serveStatic(req, res) {
   let rel;
   try { rel = decodeURIComponent(req.url.split('?')[0]); } catch (e) { return send(res, 400, 'bad url'); }
+  // The kit: /_kit/<file>, and any page's own annotate.js / doc.css / doc.js (never a stale copy).
+  const name = path.basename(rel);
+  if (rel.startsWith('/_kit/') || KIT_FILES.has(name)) {
+    const f = kitFile(name);
+    if (!f) return send(res, 404, 'not found');
+    return fs.readFile(f, (err, data) => err ? send(res, 404, 'not found') : send(res, 200, data, MIME[path.extname(f).toLowerCase()] || 'application/octet-stream'));
+  }
+  // A Markdown doc: /name, /@mount/name, or an old /name.html link to a doc that is now Markdown.
+  const asBase = rel.replace(/^\//, '').replace(/\.html?$/i, '');
+  if (safeBase(asBase) && (!/\.html?$/i.test(rel) || !fs.existsSync(path.join(ROOT, rel))) && fs.existsSync(path.join(ROOT, asBase + '.md'))) {
+    try { return send(res, 200, renderMarkdownDoc(asBase), MIME['.html']); }
+    catch (e) { console.log(`✗ render ${asBase}: ${e.message}`); return send(res, 500, 'could not render this doc: ' + e.message); }
+  }
+  // A legacy HTML doc opened without its extension.
+  if (safeBase(asBase) && !path.extname(rel) && fs.existsSync(path.join(ROOT, asBase + '.html'))) rel = rel + '.html';
   if (rel === '/') rel = '/index.html';
   const full = path.normalize(path.join(ROOT, rel));
   if (!full.startsWith(ROOT)) return send(res, 403, 'forbidden');           // no path traversal
@@ -103,8 +149,8 @@ function serveStatic(req, res) {
 // Claude aliases are stable CLI names. Codex models are read from the local Codex install (its
 // models cache + config), so new Codex models show up without editing this file.
 const CLAUDE_MODELS = [
-  { id: 'claude-fable-5-1', label: 'Fable 5.1' },
   { id: 'opus', label: 'Opus' },
+  { id: 'claude-fable-5-2', label: 'Fable 5.2' },
   { id: 'sonnet', label: 'Sonnet' },
   { id: 'haiku', label: 'Haiku' },
 ];
@@ -148,7 +194,7 @@ function getModels() {
   if (modelsCache && Date.now() - modelsCache.at < 60 * 1000) return modelsCache.v;
   const cx = codexModels();
   const v = {
-    claude: Object.assign(backendStatus('claude', claudeLoggedIn, true), { models: CLAUDE_MODELS, default: 'sonnet' }),
+    claude: Object.assign(backendStatus('claude', claudeLoggedIn, true), { models: CLAUDE_MODELS, default: 'opus' }),
     codex: Object.assign(backendStatus('codex', codexLoggedIn, cx.models.length > 0), { models: cx.models, default: cx.default, defaultEffort: cx.defaultEffort }),
   };
   modelsCache = { at: Date.now(), v };
@@ -187,10 +233,10 @@ function readJSON(file, fallback) { try { return JSON.parse(fs.readFileSync(file
 function writeJSON(file, obj) { const tmp = file + '.tmp' + process.pid; fs.writeFileSync(tmp, JSON.stringify(obj, null, 2)); fs.renameSync(tmp, file); }
 function loadSessions(base) {
   const s = readJSON(sidecarPath(base, 'sessions'), null) || {};
-  if (s.v === 2) return { v: 2, bases: s.bases || {}, threads: s.threads || {} };
+  if (s.v === 2) return { v: 2, bases: s.bases || {}, basesAt: s.basesAt || {}, threads: s.threads || {} };
   const threads = {};
   for (const [tid, sid] of Object.entries(s.threads || {})) if (typeof sid === 'string') threads[tid] = { backend: 'claude', id: sid };
-  return { v: 2, bases: s.base ? { claude: s.base } : {}, threads };
+  return { v: 2, bases: s.base ? { claude: s.base } : {}, basesAt: {}, threads };
 }
 function saveSessions(base, s) { writeJSON(sidecarPath(base, 'sessions'), s); }
 function updateSessions(base, fn) { return withQueue('doc:' + base, () => { const s = loadSessions(base); fn(s); saveSessions(base, s); return s; }); }
@@ -208,7 +254,7 @@ function writeThreadsFile(base, obj) {
   fs.writeFileSync(tmp, `window.ANNOTATE_THREADS = ${JSON.stringify(obj, null, 2)};\n`);
   fs.renameSync(tmp, file);
 }
-const docExists = base => fs.existsSync(path.join(ROOT, base + '.html')) || fs.existsSync(path.join(ROOT, base + '.htm'));
+const docExists = base => !!docFile(base);
 
 // Git identity of a directory, if it's inside a git repo (worktree or main checkout). Used to
 // relocate a moved/renamed worktree later. Returns null for a non-git (or no-longer-git) dir.
@@ -269,36 +315,247 @@ function linkProject(base, dir) {
   return { dir: abs, git };
 }
 
+/* ---------------------------------- origin: the conversation that made the doc ---------------------------------- */
+// Every doc was written in some Claude Code or Codex session. The bridge finds that session once,
+// condenses what the user asked and was told into "<base>.origin.md", and links the session's
+// working folder as the doc's project when none is linked. Answers then know why the doc exists,
+// what the reader was after, and where the code and data are.
+// Claude Code keeps sessions in <config dir>/projects (the config dir is ~/.claude, or another
+// ~/.claude* folder, or CLAUDE_CONFIG_DIR); Codex keeps them in ~/.codex/sessions.
+const claudeDirs = (() => { try { return fs.readdirSync(os.homedir()).filter(n => /^\.claude/.test(n)).map(n => path.join(os.homedir(), n, 'projects')); } catch (e) { return []; } })();
+const TRANSCRIPT_ROOTS = [...new Set([
+  ...(process.env.CLAUDE_CONFIG_DIR ? [path.join(process.env.CLAUDE_CONFIG_DIR, 'projects')] : []),
+  ...claudeDirs,
+  path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'),
+  ...(process.env.ANNOT_TRANSCRIPT_DIRS || '').split(':').filter(Boolean),
+].filter(d => { try { return fs.statSync(d).isDirectory(); } catch (e) { return false; } }).map(d => { try { return fs.realpathSync(d); } catch (e) { return d; } }))];
+const BRIDGE_MARK = 'standing Q&A assistant for the annotated doc';   // the bridge's own answer sessions
+const originMdPath = base => path.join(ROOT, base + '.origin.md');
+
+function execFileP(cmd, args, timeout) {
+  return new Promise(resolve => {
+    require('child_process').execFile(cmd, args, { timeout, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (err, out) => resolve(out || ''));
+  });
+}
+// Transcripts that mention the doc's file name.
+async function transcriptsMentioning(base) {
+  if (!TRANSCRIPT_ROOTS.length) return [];
+  const pats = docNeedles(base).flatMap(n => ['-e', n]);
+  const out = onPath('rg')
+    ? await execFileP('rg', ['-l', '--fixed-strings', '--glob', '*.jsonl', ...pats, ...TRANSCRIPT_ROOTS], 60000)
+    : await execFileP('grep', ['-rlF', '--include=*.jsonl', ...pats, ...TRANSCRIPT_ROOTS], 120000);
+  return out.split('\n').filter(f => f && !/[\\/]subagents[\\/]/.test(f));
+}
+const stripTags = s => String(s || '')
+  .replace(/<(system-reminder|command-[a-z-]+|local-command-[a-z-]+|user-prompt-submit-hook|environment_context|user_instructions)[^>]*>[\s\S]*?<\/\1>/g, '')
+  .replace(/\n{3,}/g, '\n\n').trim();
+// One pass over a transcript: start time, working folder, whether it wrote the doc, and the
+// conversation as [{ role, text }] plus [wrote] markers. Handles Claude Code and Codex formats.
+function readTranscript(file, base) {
+  const needles = docNeedles(base), needle = needles[0];
+  const mentions = str => needles.some(n => str.includes(n));
+  const info = { file, kind: /[\\/]\.codex[\\/]/.test(file) ? 'Codex' : 'Claude Code', start: null, cwd: null, wrote: false, firstWriteAt: null, firstMentionAt: null, mentions: [], bridge: false, turns: [] };
+  let lines; try { lines = fs.readFileSync(file, 'utf8').split('\n'); } catch (e) { return null; }
+  const push = (role, text) => { text = stripTags(text); if (text) info.turns.push({ role, text }); };
+  // Only a real write counts: a Write/Edit of that file, a shell redirect/copy/move into it, or a
+  // Codex patch that adds or updates it. Merely mentioning the file (tests, ls, curl) does not.
+  const esc = needles.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const SHELL_WRITE = new RegExp('(>>?|\\btee\\s+(-a\\s+)?|\\b(cp|mv)\\s+(-\\S+\\s+)*\\S+\\s+)["\']?[^\\s"\'|;&]*(' + esc + ')');
+  const PATCH_WRITE = new RegExp('\\*\\*\\* (Add|Update) File: [^\\n]*(' + esc + ')');
+  const isWrite = (name, input) => {
+    const fp = input && (input.file_path || input.path || input.notebook_path);
+    if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(name || '') && typeof fp === 'string' && needles.some(n => fp.endsWith(n))) return true;
+    const cmd = input && (typeof input.command === 'string' ? input.command : Array.isArray(input.command) ? input.command.join(' ') : '');
+    if (cmd && SHELL_WRITE.test(cmd)) return true;
+    const blob = typeof input === 'string' ? input : JSON.stringify(input || {});
+    return PATCH_WRITE.test(blob.replace(/\\n/g, '\n'));
+  };
+  let lastTs = null;
+  const wroteHere = () => { info.wrote = true; if (!info.firstWriteAt) info.firstWriteAt = lastTs; const last = info.turns[info.turns.length - 1]; if (!last || last.role !== 'wrote') info.turns.push({ role: 'wrote' }); };
+  for (const line of lines) {
+    if (!line) continue;
+    let d; try { d = JSON.parse(line); } catch (e) { continue; }
+    if (!info.start && d.timestamp) info.start = d.timestamp;
+    if (d.timestamp) lastTs = d.timestamp;
+    if (mentions(line)) { if (!info.firstMentionAt) info.firstMentionAt = lastTs; info.mentions.push(info.turns.length); }
+    if (!info.cwd && d.cwd) info.cwd = d.cwd;
+    if (d.type === 'session_meta' && d.payload && d.payload.cwd && !info.cwd) info.cwd = d.payload.cwd;
+    // Claude Code
+    if ((d.type === 'user' || d.type === 'assistant') && d.message && !d.isMeta) {
+      const c = d.message.content;
+      if (typeof c === 'string') { if (d.type === 'user' && !/^(Caveat:|<local-command|<command-)/.test(c)) push('user', c); continue; }
+      if (!Array.isArray(c)) continue;
+      for (const b of c) {
+        if (b.type === 'text' && b.text) push(d.type, b.text);
+        else if (b.type === 'tool_use' && mentions(JSON.stringify(b.input || {})) && isWrite(b.name, b.input || {})) wroteHere();
+        else if (b.type === 'tool_result') {
+          // A message typed while the assistant was mid-task arrives inside a tool result.
+          const t = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map(x => x.text || '').join('\n') : '';
+          const m = t.match(/The user sent a new message while you were working:\n([\s\S]*?)(?:\n\nThis is how|$)/);
+          if (m) push('user', m[1]);
+        }
+      }
+      continue;
+    }
+    // Codex
+    if (d.type === 'response_item' && d.payload) {
+      const p = d.payload;
+      if (p.type === 'message' && (p.role === 'user' || p.role === 'assistant') && Array.isArray(p.content)) {
+        const text = p.content.map(x => x.text || '').join('\n');
+        if (p.role === 'user' && /^\s*(<environment_context>|<user_instructions>|# AGENTS\.md|<permissions)/.test(text)) continue;
+        push(p.role, text);
+      } else if ((p.type === 'function_call' || p.type === 'custom_tool_call' || p.type === 'local_shell_call') && mentions(JSON.stringify(p))) {
+        let input = p.arguments || p.input || p.action || {};
+        if (typeof input === 'string') { try { input = JSON.parse(input); } catch (e) { /* a raw patch string */ } }
+        if (isWrite(p.name, input)) wroteHere();
+      }
+    }
+  }
+  const firstUser = info.turns.find(t => t.role === 'user');
+  info.bridge = !!(firstUser && firstUser.text.includes(BRIDGE_MARK));
+  return info;
+}
+// The user's words in full (long pastes trimmed), the assistant's replies shortened, tool work left out.
+function originWindow(info) {
+  const turns = info.turns, users = turns.map((t, i) => t.role === 'user' ? i : -1).filter(i => i >= 0);
+  if (!info.mentions.length || users.length <= 12) return { turns, cutBefore: false, cutAfter: false };
+  const first = Math.min(...info.mentions), last = Math.max(...info.mentions);
+  // From four of the reader's messages before the doc first comes up (background), through the
+  // reader's second message after its last mention (follow-up requests about it).
+  const before = users.filter(i => i <= first), after = users.filter(i => i > last);
+  const from = before.length > 4 ? before[before.length - 5] : 0;
+  const to = after.length > 2 ? after[2] : turns.length;
+  return { turns: turns.slice(from, to), cutBefore: from > 0, cutAfter: to < turns.length };
+}
+function originMarkdown(info, base) {
+  const cap = (s, n) => s.length > n ? s.slice(0, n) + ` […${s.length - n} more characters]` : s;
+  const win = originWindow(info);
+  const render = asstCap => (win.cutBefore ? ['*[…earlier conversation on other topics left out…]*'] : []).concat(win.turns.map(t => t.role === 'wrote' ? `*[The doc "${docName(base)}.html" was written or changed here.]*`
+    : t.role === 'user' ? `**User:** ${cap(t.text, 4000)}` : `**Assistant:** ${cap(t.text, asstCap)}`), win.cutAfter ? ['*[…later conversation on other topics left out…]*'] : []).join('\n\n');
+  let body = render(1500);
+  if (body.length > 60000) body = render(400);
+  if (body.length > 60000) body = body.slice(0, 20000) + '\n\n[…the middle of the conversation is left out; see the full transcript…]\n\n' + body.slice(-38000);
+  return [
+    `# Where "${docName(base)}" came from`,
+    `The ${info.kind} session that produced this doc. Started ${info.start || 'unknown'}, working folder "${info.cwd || 'unknown'}".`,
+    `Full transcript (JSON lines): ${info.file}`,
+    'Below: the conversation, condensed. The user\'s messages are kept in full (long pastes trimmed); the assistant\'s replies are shortened; tool calls are left out.',
+    '## Conversation',
+    body,
+  ].join('\n\n') + '\n';
+}
+const originRuns = new Map();
+// Finds (once) and refreshes the origin brief. Never throws; a doc with no findable session just
+// gets no brief. Auto-links the session's folder as the project when the doc has no project yet.
+function prepareOrigin(base) {
+  if (originRuns.has(base)) return originRuns.get(base);
+  const p = (async () => {
+    const metaFile = sidecarPath(base, 'origin');
+    let meta = readJSON(metaFile, null);
+    const docAt = docVersion(base);
+    if (!meta || (!meta.file && (meta.searchedAt || 0) < docAt) || (meta.file && !fs.existsSync(meta.file))) {
+      const found = [];
+      for (const f of await transcriptsMentioning(base)) {
+        const info = readTranscript(f, base);
+        if (info && !info.bridge && info.turns.some(t => t.role === 'user')) found.push(info);
+      }
+      // The session that mentions the doc first made it (directly or through a build script); later
+      // sessions only edited, tested or discussed it.
+      found.sort((a, b) => String(a.firstMentionAt || a.start).localeCompare(String(b.firstMentionAt || b.start)));
+      const best = found[0];
+      meta = best ? { file: best.file, kind: best.kind, start: best.start, cwd: best.cwd, also: found.slice(1, 6).map(x => x.file), foundAt: Date.now() }
+        : { file: null, searchedAt: Date.now() };
+      writeJSON(metaFile, meta);
+      if (best) console.log(`✓ ${base}: found the ${best.kind} session that made it (${best.start})`);
+      else console.log(`· ${base}: no session found that mentions it`);
+    }
+    if (!meta.file) return null;
+    let tAt = 0; try { tAt = fs.statSync(meta.file).mtimeMs; } catch (e) {}
+    let mdAt = 0; try { mdAt = fs.statSync(originMdPath(base)).mtimeMs; } catch (e) {}
+    if (tAt > mdAt) {
+      const info = readTranscript(meta.file, base);
+      if (info) fs.writeFileSync(originMdPath(base), originMarkdown(info, base));
+    }
+    const projectFile = sidecarPath(base, 'project');
+    if (!fs.existsSync(projectFile) && meta.cwd && fs.existsSync(meta.cwd)) {
+      const abs = path.resolve(meta.cwd);
+      if (abs !== path.resolve(os.homedir()) && abs !== path.resolve(ROOT)) {
+        try { linkProject(base, abs); writeJSON(projectFile, Object.assign(readJSON(projectFile, {}), { auto: 'origin session' })); console.log(`🔗 ${base}: linked its session folder ${abs}`); } catch (e) {}
+      }
+    }
+    return meta;
+  })().catch(e => { console.log(`· ${base}: origin lookup failed: ${e.message}`); return null; }).finally(() => originRuns.delete(base));
+  originRuns.set(base, p);
+  return p;
+}
+function originNote(base) {
+  const meta = readJSON(sidecarPath(base, 'origin'), null);
+  if (!meta || !meta.file || !fs.existsSync(originMdPath(base))) return null;
+  return { md: originMdPath(base), transcript: meta.file, dir: path.dirname(meta.file) };
+}
+
 /* ---------------------------------- prompts ---------------------------------- */
 const STYLE_RULES = [
   'How to write every answer:',
-  '- Plain English, like one person explaining to another. No jargon; if a technical term is unavoidable, explain it in a few words.',
-  '- Be concise. Start with the direct answer in one or two short sentences. Add detail only if it helps, as a short list.',
+  '- Answer about the exact text the reader highlighted. Tie every point back to its words, names and numbers; a generic textbook definition on its own is not an answer.',
+  '- Start with the direct answer in one or two sentences.',
+  '- Then explain until it is clear. Define each term in the highlight the reader may not know, go through the reasoning step by step, and add a small concrete example or worked numbers when that helps. A simple factual question gets a short answer; "I don\'t understand", "why" or "how" gets a full explanation from the ground up.',
+  '- Plain English, like a good tutor talking to one person. No jargon; if a technical term is unavoidable, explain it in a few words.',
   '- Do not name files, paths, functions or variables unless the reader asks for them. Describe what the code does instead.',
-  '- Say plainly when you are not sure or the doc does not say.',
+  '- Say plainly when you are not sure or the doc does not say. Do not guess facts the doc does not contain.',
   '- Write math in LaTeX: \\( … \\) inside a sentence, \\[ … \\] on its own line. Put code in fenced blocks with the language name (```python). Small comparisons can be a markdown table. The page renders all of these.',
 ].join('\n');
 function buildBasePrompt(base, projectDir) {
-  const doc = base + '.html';
+  const doc = docName(base);
+  const origin = originNote(base);
   return [
     `You are the standing Q&A assistant for the annotated doc "${doc}" in the folder ${ROOT}.`,
-    projectDir ? `That doc was built from the folder "${projectDir}". Orient yourself there: first read its own instruction and status files if they exist (CLAUDE.md, AGENTS.md, STATUS.md, README), then skim its top-level layout. Do not paste file contents back.` : null,
-    `Read "${doc}" now to orient yourself on its content and structure.`,
-    `Reply with one short line ("Ready.") once oriented, with no summary. Readers will ask questions about this doc in later turns, each in its own thread. Re-read any file whenever you need exact specifics instead of relying on memory.`,
+    origin ? `First, learn why this doc exists. Read "${origin.md}": the conversation that produced it, with what the reader asked for, their background and goals, and what was decided. It is the reader's own conversation, so treat it as the best guide to what they know and want. The full session transcript is "${origin.transcript}" (JSON lines, large): search it with Grep for specifics instead of reading it whole.` : null,
+    projectDir ? `The doc was built from the folder "${projectDir}". Orient yourself there: read its instruction and status files if they exist (CLAUDE.md, AGENTS.md, STATUS.md, README), then skim its top-level layout. The code, data and results the doc talks about are there. Do not paste file contents back.` : null,
+    `Then read "${docFile(base) || doc}" to learn its content and structure.`,
+    `Reply with one short line ("Ready.") once oriented, with no summary. Readers will ask questions about this doc in later turns, each in its own thread. Re-read any file whenever you need exact specifics instead of relying on memory. When the doc alone does not answer a question, look in the conversation${projectDir ? ' and the project folder' : ''} before saying it is not covered.`,
     STYLE_RULES,
+  ].filter(Boolean).join('\n\n');
+}
+// The page's picture of the highlight, as plain text: the section, the highlighted words in full
+// (math as LaTeX, tables as rows), and the passage around them.
+const CTX_LIMITS = { section: 300, selected: 4000, passage: 6000, before: 2500, after: 2500 };
+function cleanContext(c) {
+  if (!c || typeof c !== 'object') return null;
+  const out = {};
+  for (const [k, max] of Object.entries(CTX_LIMITS)) if (typeof c[k] === 'string' && c[k].trim()) out[k] = c[k].trim().slice(0, max);
+  return out.selected || out.passage ? out : null;
+}
+function contextBlock(ctx, type) {
+  const what = type === 'element' ? 'picked this block' : type === 'region' ? 'drew a box over this (the text inside the box)' : 'highlighted this text';
+  const q = s => '"""\n' + s + '\n"""';
+  return [
+    `Where it is in the doc: ${ctx.section || 'near the top'}.`,
+    ctx.selected ? `The reader ${what}:\n${q(ctx.selected)}` : null,
+    ctx.passage ? `The passage it sits in:\n${q(ctx.passage)}` : null,
+    ctx.before || ctx.after ? `Text just around that passage, for context:\n${q([ctx.before, ctx.passage ? '[…the passage above…]' : '[…the highlighted text…]', ctx.after].filter(Boolean).join('\n\n'))}` : null,
+    'When the reader says "this", "it" or "here", they mean the highlighted text. If the question is short or vague ("what is this?", "I don\'t understand"), explain the highlighted text itself, in the context of its passage.',
   ].filter(Boolean).join('\n\n');
 }
 function buildThreadPrompt(base, item, opts) {
   const qs = item.questions.length === 1 ? item.questions[0] : item.questions.map((q, i) => `${i + 1}. ${q}`).join('\n');
   const parts = [];
-  if (opts.followup) parts.push(`Follow-up in the same thread about "${base}.html":`);
-  else if (opts.snap) parts.push(`A reader drew a box on "${base}.html" and asked about what is inside it. The box is below the heading ${JSON.stringify(String(item.label || '').replace(/^region near /, ''))}.`);
-  else parts.push(`A reader asked about this part of "${base}.html": ${JSON.stringify(item.label)}` + (item.anchor && item.anchor.type ? ` (a ${item.anchor.type} they marked).` : '.'));
-  if (opts.primed === false) parts.push(`The doc is "${path.join(ROOT, base + '.html')}". Read it before answering.`);
+  const ctx = item.context;
+  if (opts.followup) parts.push(`Follow-up in the same thread about "${docName(base)}":`);
+  else if (opts.snap) parts.push(`A reader drew a box on "${docName(base)}" and asked about what is inside it. The box is below the heading ${JSON.stringify(String(item.label || '').replace(/^(region|box) near /i, ''))}.`);
+  else if (ctx) parts.push(`A reader asked about a part of "${docName(base)}".`);
+  else parts.push(`A reader asked about this part of "${docName(base)}": ${JSON.stringify(item.label)}` + (item.anchor && item.anchor.type ? ` (a ${item.anchor.type} they marked).` : '.'));
+  // What the reader is looking at, gathered by the page: sent on every turn, follow-ups included,
+  // because "this" in a follow-up still means the highlight.
+  if (ctx) parts.push(contextBlock(ctx, item.anchor && item.anchor.type));
+  if (opts.docChanged) parts.push(`The doc has changed since this thread's last answer. Re-read the part around the highlighted text in "${docFile(base)}" before you answer.`);
+  if (opts.primed === false) parts.push(`The doc is "${docFile(base)}". Read it before answering.`);
   // Named on every turn: a resumed thread may predate a relink, and the standalone path has no prime.
+  const origin = originNote(base);
   parts.push(opts.projectDir
-    ? `The doc was built from the folder "${opts.projectDir}". When the doc alone does not settle the question, check that folder.`
+    ? `The doc was built from the folder "${opts.projectDir}". When the doc alone does not settle the question, check that folder (code, data, results).`
     : 'No source folder is linked to this doc. Answer from the doc; if it does not cover something, say so instead of guessing.');
+  if (origin) parts.push(`Why the doc exists and what the reader wanted: "${origin.md}" (the conversation that produced it; full transcript "${origin.transcript}"). Use it when the question touches the reader's goal, background, or why something is in the doc.`);
   if (opts.snap) parts.push(`The reader drew a box on the page. A picture of exactly what is inside that box is at "${opts.snap}". Open that image and look at it before you answer, unless you already did earlier in this thread. When they say "this" or "here", they mean what the picture shows. Use the doc to explain it.`);
   if (opts.history && opts.history.length) {
     parts.push('Earlier in this thread:\n' + opts.history.map(m => (m.role === 'user' ? 'Reader: ' : 'You: ') + m.text).join('\n'));
@@ -340,8 +597,14 @@ async function runProcess(cmd, args, onLine, timeoutMs) {
 }
 // Claude: stream-json gives text deltas. Text written before a tool call ("let me check…") is
 // dropped by sending a reset when a new assistant message starts.
+// ANNOT_LOG_PROMPTS=<file> appends every prompt sent to a model, for checking what it saw.
+function logPrompt(who, prompt) {
+  const f = process.env.ANNOT_LOG_PROMPTS; if (!f) return;
+  try { fs.appendFileSync(f, `\n===== ${new Date().toISOString()} ${who} =====\n${prompt}\n`); } catch (e) {}
+}
 async function runClaude({ prompt, model, resumeId, fork, sessionId, addDirs, onDelta, onReset, timeoutMs }) {
-  const args = ['-p', prompt, '--model', model || 'sonnet', '--permission-mode', 'bypassPermissions', '--safe-mode',
+  logPrompt('claude ' + (model || 'opus'), prompt);
+  const args = ['-p', prompt, '--model', model || 'opus', '--permission-mode', 'bypassPermissions', '--safe-mode',
     '--tools', 'Read,Glob,Grep', '--output-format', 'stream-json', '--include-partial-messages', '--verbose'];
   if (resumeId) args.push('--resume', resumeId);
   if (fork) args.push('--fork-session');
@@ -364,6 +627,7 @@ async function runClaude({ prompt, model, resumeId, fork, sessionId, addDirs, on
 // Codex: `exec --json` emits whole messages (no token deltas). --ignore-user-config skips the
 // user's MCP servers/plugins (8.5s → ~3s startup); auth still comes from CODEX_HOME.
 async function runCodex({ prompt, model, effort, resumeId, fork, image, onDelta, timeoutMs }) {
+  logPrompt('codex ' + model, prompt);
   const common = ['--json', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules', '-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="never"'];
   if (model) common.push('-m', model);
   if (image) common.push('--image=' + image);   // `=` form: the flag takes many values and would swallow the next argument
@@ -521,17 +785,29 @@ async function takeSnap(base, id, anchor, view, out) {
 
 /* ---------------------------------- sessions ---------------------------------- */
 const priming = new Map();   // `${base}|${backend}` -> in-flight prime promise
+// When the doc file last changed. A session that read an older version is re-primed, so answers
+// never come from a doc that has since been rewritten.
+function docVersion(base) {
+  const at = f => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } };
+  return Math.round(Math.max(at(docFile(base) || ''), at(originMdPath(base))));
+}
+function readDirs(base, proj) {
+  const o = originNote(base);
+  return [...new Set([ROOT].concat(proj.dir ? [proj.dir] : [], o ? [o.dir] : []))];
+}
 function ensureBase(base, choice) {
   const key = base + '|' + choice.backend;
-  const existing = loadSessions(base).bases[choice.backend];
-  if (existing) return Promise.resolve(existing);
+  const s0 = loadSessions(base), existing = s0.bases[choice.backend];
+  if (existing && s0.basesAt[choice.backend] === docVersion(base) && fs.existsSync(sidecarPath(base, 'origin'))) return Promise.resolve(existing);
   if (priming.has(key)) return priming.get(key);
   const p = (async () => {
+    await prepareOrigin(base);
     const proj = resolveProjectDir(base);
-    const addDirs = [ROOT].concat(proj.dir ? [proj.dir] : []);
+    const addDirs = readDirs(base, proj);
     const r = await runModel(choice, { prompt: buildBasePrompt(base, proj.dir), sessionId: choice.backend === 'claude' ? crypto.randomUUID() : undefined, addDirs, timeoutMs: 2 * 60 * 1000 });
     if (!r.ok || !r.sessionId) { console.log(`✗ priming ${base} (${choice.backend}) failed: ${r.error || 'no session id'}`); return null; }
-    await updateSessions(base, s => { s.bases[choice.backend] = r.sessionId; });
+    const at = docVersion(base);
+    await updateSessions(base, s => { s.bases[choice.backend] = r.sessionId; s.basesAt[choice.backend] = at; });
     console.log(`✓ primed ${base} (${choice.label}) in ${r.secs}s`);
     return r.sessionId;
   })().finally(() => priming.delete(key));
@@ -542,8 +818,9 @@ function ensureBase(base, choice) {
 // Answers one thread's pending question(s) and writes the result into the threads file.
 // emit(ev) streams { t:'delta'|'reset' } events to the page.
 async function answerThread(base, item, choice, emit) {
+  await prepareOrigin(base);
   const proj = resolveProjectDir(base);
-  const addDirs = [ROOT].concat(proj.dir ? [proj.dir] : []);
+  const addDirs = readDirs(base, proj);
   const warning = proj.stale ? `Linked project is missing (last seen at ${proj.lastKnownDir}), so this was answered without project context. Relink via 🔗 on the docs index.` : null;
   const onDelta = t => emit({ t: 'delta', text: t }), onReset = () => emit({ t: 'reset' });
   const fileEntry = (readThreadsFile(base) || {})[item.id];
@@ -554,8 +831,10 @@ async function answerThread(base, item, choice, emit) {
   const image = choice.backend === 'codex' ? snap : null;
 
   let r = null, sessionId = null;
+  const version = docVersion(base);
   if (own && own.backend === choice.backend) {
-    r = await runModel(choice, { prompt: buildThreadPrompt(base, item, { followup: true, primed: true, projectDir: proj.dir, snap }), resumeId: own.id, image, addDirs, onDelta, onReset });
+    const docChanged = own.docAt !== version;
+    r = await runModel(choice, { prompt: buildThreadPrompt(base, item, { followup: true, primed: true, projectDir: proj.dir, snap, docChanged }), resumeId: own.id, image, addDirs, onDelta, onReset });
     if (r.ok) sessionId = r.sessionId || own.id;
     else { console.log(`↻ resume failed for ${base}#${item.id} (${r.error}); starting a fresh thread session`); onReset(); }
   }
@@ -590,7 +869,7 @@ async function answerThread(base, item, choice, emit) {
     e.messages.push({ role: 'claude', text: r.text, by: choice.label });
     all[item.id] = e;
     writeThreadsFile(base, all);
-    if (sessionId) { const s = loadSessions(base); s.threads[item.id] = { backend: choice.backend, id: sessionId }; saveSessions(base, s); }
+    if (sessionId) { const s = loadSessions(base); s.threads[item.id] = { backend: choice.backend, id: sessionId, docAt: version }; saveSessions(base, s); }
     return e;
   });
   if (!entry) return { ok: false, error: 'doc was deleted', warning };
@@ -599,7 +878,20 @@ async function answerThread(base, item, choice, emit) {
 }
 
 /* ---------------------------------- server ---------------------------------- */
+// Only answer requests addressed to this machine by name. A web page that rebinds its own domain
+// to 127.0.0.1 (DNS rebinding) sends its own Host header and is refused, so it cannot read docs.
+let PORT = 0;
+const hostOk = req => LOOPBACK.test(String(req.headers.host || ''));
+// Idle shutdown (ANNOT_IDLE_EXIT_MIN): open doc pages check in every minute; when none has for that
+// long and no answer is being written, the helper exits and its port closes.
+const IDLE_MIN = Number(process.env.ANNOT_IDLE_EXIT_MIN) || 0;
+let lastSeen = Date.now();
+if (IDLE_MIN > 0) setInterval(() => {
+  if (activeSpawns === 0 && Date.now() - lastSeen > IDLE_MIN * 60 * 1000) { console.log(`· idle for ${IDLE_MIN} min, stopping`); process.exit(0); }
+}, 30 * 1000).unref();
 const server = http.createServer((req, res) => {
+  if (!hostOk(req)) return send(res, 403, 'forbidden host');
+  lastSeen = Date.now();
   const url = req.url.split('?')[0];
   if (url === '/__annot/ping') return sendJSON(res, 200, { ok: true, root: ROOT, v: 2 });
   if (url === '/__annot/models' && req.method === 'GET') return sendJSON(res, 200, getModels());
@@ -629,7 +921,7 @@ const server = http.createServer((req, res) => {
       if (!j || !safeBase(j.base)) return sendJSON(res, 400, { ok: false, error: 'bad request' });
       const choice = normalizeChoice(j);
       // Legacy batch shape ({ base, batch:[{id,label,anchor,questions}] }) → plain JSON reply.
-      const items = Array.isArray(j.batch) ? j.batch : [{ id: j.id, label: j.label, anchor: j.anchor, view: j.view, questions: j.questions }];
+      const items = Array.isArray(j.batch) ? j.batch : [{ id: j.id, label: j.label, anchor: j.anchor, view: j.view, questions: j.questions, context: cleanContext(j.context) }];
       if (!items.length || !items.every(it => it && safeId(it.id) && Array.isArray(it.questions) && it.questions.length && it.questions.every(q => typeof q === 'string')))
         return sendJSON(res, 400, { ok: false, error: 'bad request' });
       const stream = !!j.stream && items.length === 1;
@@ -682,7 +974,7 @@ const server = http.createServer((req, res) => {
     return readBody(req, 1e4, j => {
       if (!j || !safeBase(j.base)) return sendJSON(res, 400, { ok: false, error: 'bad request' });
       withQueue('doc:' + j.base, () => {
-        for (const suffix of ['.html', '.htm', '-threads.js', '-questions.json', '.sessions.json', '.project.json']) {
+        for (const suffix of ['.md', '.html', '.htm', '-threads.js', '-questions.json', '.sessions.json', '.project.json', '.origin.json', '.origin.md']) {
           try { fs.unlinkSync(path.join(ROOT, j.base + suffix)); } catch (e) {}
         }
         fs.rmSync(path.join(SNAP_DIR, j.base), { recursive: true, force: true });
@@ -701,68 +993,93 @@ const server = http.createServer((req, res) => {
 
 /* ---------- pick the doc to open, open a browser, find a free port ---------- */
 function argDoc() { // open a specific doc only if one was passed on the command line
-  const a = process.argv.slice(2).find(x => /\.html?$/i.test(x));
-  return (a && fs.existsSync(path.join(ROOT, path.basename(a)))) ? path.basename(a) : null;
+  const a = process.argv.slice(2).find(x => /\.(html?|md)$/i.test(x));
+  return (a && fs.existsSync(path.join(ROOT, path.basename(a)))) ? path.basename(a).replace(/\.md$/i, '') : null;
 }
 function esc2(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-function generateIndex() { // an auto-listing home page when the folder has no index.html
-  const items = fs.readdirSync(ROOT)
-    .filter(f => /\.html?$/i.test(f) && f.toLowerCase() !== 'index.html')
-    .map(f => ({ f, m: fs.statSync(path.join(ROOT, f)).mtimeMs }))
-    .sort((a, b) => b.m - a.m);
-  const cards = items.map(d => {
-    const base = d.f.replace(/\.html?$/i, '');
-    const linked = readJSON(sidecarPath(base, 'project'), null);
-    let metaLine = '';
-    if (linked && linked.dir) {
-      const proj = resolveProjectDir(base);
-      metaLine = proj.stale
-        ? `<small class="warn">⚠ moved/missing: ${esc2(proj.lastKnownDir)}. Click 🔗 to relink</small>`
-        : `<small>🔗 ${esc2(proj.dir)}${proj.relinked ? ' (auto-relinked)' : ''}</small>`;
+// Every doc the helper serves: the docs folder, then each mounted project folder ("@name" links).
+function listDocs() {
+  const out = [];
+  const scan = (dir, prefix, group) => {
+    let names; try { names = fs.readdirSync(dir); } catch (e) { return; }
+    const seen = new Set();
+    for (const f of names) {
+      const m = f.match(/^(.+)\.(md|html?)$/i);
+      if (!m || /^(index|readme)$/i.test(m[1]) || f.endsWith('.origin.md') || seen.has(m[1])) continue;
+      if (m[2].toLowerCase() === 'md') {
+        let head = ''; try { head = fs.readFileSync(path.join(dir, f), 'utf8').slice(0, 600); } catch (e) {}
+        if (!/^﻿?---\r?\n[\s\S]*?\btitle\s*:/.test(head)) continue;   // only kit docs (front matter with a title), not READMEs or notes
+      } else if (names.includes(m[1] + '.md')) continue;   // the Markdown version wins
+      seen.add(m[1]);
+      const full = path.join(dir, f);
+      let title = m[1];
+      try {
+        const head = fs.readFileSync(full, 'utf8').slice(0, 4000);
+        const t = head.match(/^\s*title\s*:\s*(.+)$/m) || head.match(/<title>([^<]+)<\/title>/i) || head.match(/^#\s+(.+)$/m);
+        if (t) title = t[1].trim().replace(/^(["'])(.*)\1$/, '$2');
+      } catch (e) {}
+      out.push({ base: prefix + m[1], href: '/' + prefix.split('/').map(encodeURIComponent).join('/') + encodeURIComponent(m[1]) + (/^html?$/i.test(m[2]) ? '.' + m[2] : ''), title, kind: m[2].toLowerCase(), m: fs.statSync(full).mtimeMs, group });
     }
-    return `<a class="c" href="/${encodeURIComponent(d.f)}">`
-      + `<span class="meta"><b>${esc2(base)}</b>${metaLine}</span>`
-      + `<span class="right"><span class="date">${new Date(d.m).toLocaleString()}</span>`
-      + `<button class="link" data-base="${esc2(base)}" title="Set/change the source project this doc documents">🔗</button>`
-      + `<button class="del" data-base="${esc2(base)}" title="Delete this doc">🗑</button></span></a>`;
-  }).join('');
-  const body = items.length ? `<div class="g">${cards}</div>` : `<p class="e">No docs here yet. Ask Claude to make one in this folder.</p>`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Annotated docs</title>
-<style>body{margin:0;background:#0f1115;color:#e7e9ee;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:760px;margin:0 auto;padding:64px 40px}h1{font-size:30px;margin:0 0 4px;letter-spacing:-.3px}
-.sub{color:#9aa3b2;margin:0 0 28px}.g{display:grid;gap:10px}
-.c{display:flex;justify-content:space-between;align-items:center;gap:12px;text-decoration:none;background:#161a21;border:1px solid #252b36;border-radius:12px;padding:14px 16px;color:#e7e9ee;transition:border-color .12s ease}
-.c:hover{border-color:#7c9cff}.c b{font-size:16px;font-weight:600}.e{color:#9aa3b2}
-@media (prefers-reduced-motion:reduce){.c{transition:none}}
-.meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.meta small{color:#6d7583;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meta small.warn{color:#e0b23a}
-.right{display:flex;align-items:center;gap:4px;flex-shrink:0}
-.date{color:#9aa3b2;font-size:12px;white-space:nowrap}
-.link,.del{border:none;background:transparent;color:#9aa3b2;font-size:15px;cursor:pointer;padding:4px 6px;border-radius:6px;line-height:1}
-.link:hover{background:rgba(124,156,255,.14);color:#7c9cff}
-.del:hover{background:rgba(229,72,77,.14);color:#ff6b6f}</style></head>
-<body><main><h1>Annotated docs</h1><p class="sub">Click a doc to open it, select something, ask, and the answer appears beside it.</p>${body}</main>
+  };
+  scan(ROOT, '', '');
+  for (const f of fs.readdirSync(ROOT)) {
+    if (!/^@[A-Za-z0-9._-]+$/.test(f)) continue;
+    let target = ''; try { target = fs.realpathSync(path.join(ROOT, f)); } catch (e) { continue; }
+    scan(path.join(ROOT, f), f + '/', JSON.stringify([f.slice(1), target.replace(os.homedir(), '~')]));
+  }
+  return out.sort((a, b) => b.m - a.m);
+}
+function generateIndex() {
+  const docs = listDocs();
+  const groups = new Map([['', []]]);
+  for (const d of docs) { if (!groups.has(d.group)) groups.set(d.group, []); groups.get(d.group).push(d); }
+  const row = d => {
+    const linked = readJSON(sidecarPath(d.base, 'project'), null);
+    let note = '';
+    if (linked && linked.dir) {
+      const proj = resolveProjectDir(d.base);
+      note = proj.stale ? `<span class="bad">Folder moved or missing</span>`
+        : `<span title="${esc2(proj.dir)}">${esc2(path.basename(proj.dir))}</span>`;
+    }
+    const when = new Date(d.m), thisYear = when.getFullYear() === new Date().getFullYear();
+    const date = when.toLocaleDateString(undefined, thisYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+    return `<li data-q="${esc2((d.title + ' ' + d.base).toLowerCase())}">`
+      + `<a href="${d.href}"><span class="t">${esc2(d.title)}</span>${note ? `<span class="s">${note}</span>` : ''}</a>`
+      + `<span class="d">${esc2(date)}</span>`
+      + `<span class="x"><button class="link" data-base="${esc2(d.base)}" title="Link the project folder this doc is about">Link folder</button>`
+      + `<button class="del" data-base="${esc2(d.base)}" title="Delete this doc">Delete</button></span></li>`;
+  };
+  const sections = [...groups].filter(([, list]) => list.length).map(([g, list]) =>
+    `<section>` + (g ? (([name, where]) => `<h2>${esc2(name)}<small>${esc2(where)}</small></h2>`)(JSON.parse(g)) : '') + `<ul class="doc-list">${list.map(row).join('')}</ul></section>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Annotated docs</title>
+<link rel="stylesheet" href="/_kit/doc.css"></head>
+<body><main><h1>Annotated docs</h1><p class="meta"><span>${docs.length} docs</span></p>
+<p>Open a doc, select something, and ask. The answer appears beside it.</p>
+<input class="doc-filter" type="search" placeholder="Filter docs" aria-label="Filter docs" autofocus>
+${sections || '<p>No docs yet. Ask Claude to make one.</p>'}
+<p class="doc-none" hidden>No doc matches.</p></main>
 <script>
-document.querySelectorAll('.link').forEach(btn => btn.addEventListener('click', e => {
-  e.preventDefault(); e.stopPropagation();
-  const base = btn.dataset.base;
-  const dir = prompt('Absolute path to the project this doc documents (for grounded answers):');
+const filter = document.querySelector('.doc-filter');
+filter.addEventListener('input', () => {
+  const q = filter.value.trim().toLowerCase(); let shown = 0;
+  document.querySelectorAll('.doc-list li').forEach(li => { const on = !q || li.dataset.q.includes(q); li.hidden = !on; if (on) shown++; });
+  document.querySelectorAll('main section').forEach(sec => { sec.hidden = !sec.querySelector('li:not([hidden])'); });
+  document.querySelector('.doc-none').hidden = shown > 0;
+});
+document.querySelectorAll('button.link').forEach(btn => btn.addEventListener('click', () => {
+  const dir = prompt('Full path of the project folder this doc is about:');
   if (!dir) return;
-  fetch('/__annot/set-project', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base, dir }) })
-    .then(r => r.json()).then(j => { if (j.ok) location.reload(); else alert('Failed: ' + (j.error || 'unknown error')); })
-    .catch(() => alert('Failed. Is the bridge still running?'));
+  fetch('/__annot/set-project', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: btn.dataset.base, dir }) })
+    .then(r => r.json()).then(j => { if (j.ok) location.reload(); else alert('Could not link: ' + (j.error || 'unknown error')); })
+    .catch(() => alert('Could not link. Is the helper still running?'));
 }));
-document.querySelectorAll('.del').forEach(btn => btn.addEventListener('click', e => {
-  e.preventDefault(); e.stopPropagation();
-  const base = btn.dataset.base;
-  if (!confirm('Delete "' + base + '"? This removes its HTML and threads file.')) return;
-  fetch('/__annot/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base }) })
-    .then(r => r.json()).then(j => { if (j.ok) btn.closest('.c').remove(); else alert('Delete failed: ' + (j.error || 'unknown error')); })
-    .catch(() => alert('Delete failed. Is the bridge still running?'));
+document.querySelectorAll('button.del').forEach(btn => btn.addEventListener('click', () => {
+  if (!confirm('Delete "' + btn.dataset.base + '" and its comments?')) return;
+  fetch('/__annot/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: btn.dataset.base }) })
+    .then(r => r.json()).then(j => { if (j.ok) btn.closest('li').remove(); else alert('Could not delete: ' + (j.error || 'unknown error')); })
+    .catch(() => alert('Could not delete. Is the helper still running?'));
 }));
-</script>
-</body></html>`;
+</script></body></html>`;
 }
 function urlFor(port, doc) { return `http://127.0.0.1:${port}/` + (doc ? encodeURIComponent(doc) : ''); }
 function openBrowser(url) {
@@ -789,6 +1106,7 @@ function findPort(port, cb, tries) {
   });
 }
 function onListen(port) {
+  PORT = port;
   SELF_ORIGIN = `http://127.0.0.1:${port}`;
   setImmediate(() => { const m = getModels(); console.log(`  Claude: ${m.claude.available ? 'ready' : m.claude.reason} · Codex: ${m.codex.available ? 'ready' : m.codex.reason}`); });
   const link = urlFor(port, argDoc() || '');   // a specific doc if passed, else the index
@@ -799,11 +1117,11 @@ function onListen(port) {
   openBrowser(link);
 }
 function runLinkCommand() {
-  const base = LINK.doc ? path.basename(LINK.doc).replace(/\.html?$/i, '') : '';
+  const base = LINK.doc ? path.basename(LINK.doc).replace(/\.(html?|md)$/i, '') : '';
   const fail = msg => { console.error(`✗ link failed: ${msg}\n  usage: node annotate-bridge.js --link <path/to/doc.html> <source-folder>`); process.exit(1); };
   if (!LINK.doc || !LINK.dir || !LINK.dir.trim()) fail('missing doc or folder');
   if (!safeBase(base)) fail(`bad doc name "${base}"`);
-  if (!docExists(base)) fail(`no doc "${base}.html" in ${ROOT}`);
+  if (!docExists(base)) fail(`no doc "${base}" (.md or .html) in ${ROOT}`);
   try {
     const { dir, git } = linkProject(base, LINK.dir);
     console.log(`✓ linked ${base} → ${dir}` + (git ? ` (git, branch ${git.branch || '(detached)'})` : ' (not a git repo)'));

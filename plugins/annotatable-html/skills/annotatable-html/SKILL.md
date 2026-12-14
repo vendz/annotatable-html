@@ -50,7 +50,7 @@ A doc is **content only**. Everything else (layout, styles, components, diagrams
 
 - **The kit** (all in this skill's `assets/`): `annotate.js` (comments), `doc-layout.html` + `doc.css` + `doc.js` (the look, section rail, diagrams, math), `render-doc.js` + `vendor/markdown-it.min.js` (Markdown → page). The helper serves them at `/_kit/…`. Any page's own `annotate.js` / `doc.css` / `doc.js` request also gets the kit's current file, so old HTML docs and old engine copies in project folders never go stale.
 - **The helper** (`annotate-bridge.js`) runs **on demand**: `assets/bin/annotated-docs-open` starts it if needed (port 4318, root `~/annotated-docs`, logs to `~/Library/Logs/annotated-docs.log`), and it exits about 10 minutes after the last doc tab closes (`ANNOT_IDLE_EXIT_MIN`). No login service, no Terminal window, no port open while no doc is open. It refuses requests whose Host header is not `127.0.0.1` / `localhost` (blocks DNS rebinding).
-- **The "Annotated Docs" app** (optional, macOS): `bash "<this skill>/assets/bin/make-mac-app"` builds `~/Applications/Annotated Docs.app`, which only calls the opener. Open it for the home page; "Open With → Annotated Docs" on any `.md` / `.html` doc. `Open annotated docs (live).command` in the docs home does the same.
+- **Opening docs:** the opener above, or the launcher `Open annotated docs (live).command` in the docs home, which runs the opener for the home page.
 
 1. **Write the doc** as `~/annotated-docs/<name>.md` in the format under "Writing a doc" below. Front matter needs at least `title:`; the home page lists only Markdown files that have it.
 2. **Comments file:** none needed. The helper writes `<name>-threads.js` on the first answer.
@@ -129,7 +129,7 @@ window.ANNOTATE_THREADS = {
 ## Common mistakes
 
 - **Copying the engine (or `doc.css` / `doc.js`) next to a doc or page** → it goes stale. The helper serves the current kit to every page; never copy it.
-- **Opening a doc as a file** (`file://`, or a Markdown file in an editor) → no kit and no answers. Open it with the opener or the Annotated Docs app so the helper serves it from `127.0.0.1`.
+- **Opening a doc as a file** (`file://`, or a Markdown file in an editor) → no kit and no answers. Open it with the opener so the helper serves it from `127.0.0.1`.
 - **Writing HTML, styles or scripts into a Markdown doc**, or a `.md` without `title:` front matter → it bypasses the kit or is left off the home page.
 - **Putting `annotate.js` before the threads file** → answers won't load. Threads file goes **first**.
 - **Editing `label`/`anchor` when answering** → the mark won't re-locate. Copy them exactly; only append to `messages[]`.
@@ -139,7 +139,7 @@ window.ANNOTATE_THREADS = {
 - **Rebuilding cards with `innerHTML` on every update** → cards jump instead of gliding and drafts get wiped. Keep one element per thread.
 - **Counting text offsets with `Range.toString()`** → includes `<style>` text (Mermaid) and breaks every selection below a diagram. Count in the text index.
 - **Leaving a helper running or adding launchers / login services** → a port stays open for no reason. The opener starts the helper on demand and it stops by itself.
-- **Starting the helper as `cd … && node … &`** from a script → that runs in an extra background shell that holds the caller's output open, so the Annotated Docs app waits forever. Change folder as its own step, then `exec` node (see the opener).
+- **Starting the helper as `cd … && node … &`** from a script → that runs in an extra background shell that holds the caller's output open, so whatever called the opener waits forever. Change folder as its own step, then `exec` node (see the opener).
 - **Dropping `--safe-mode`** from the bridge's `claude -p` calls → every answer reloads the full skill/MCP/hook set and takes minutes.
 - **Not linking a doc whose source files are on disk** → answers come from the doc's own text only, with no error. Treat linking as step 3 of doc creation.
 - **Editing `<name>.sessions.json` by hand** → don't; delete it if it's ever wrong.

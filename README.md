@@ -29,7 +29,6 @@ Everything stays on your machine: docs are Markdown files you own, answers go in
 - **Works over SSH and on Linux.** With no screen, the opener prints the address and the `ssh -L` line to forward the port.
 - **Docs in project folders** show up on the same home page (the folder is linked in as `@folder`), with a filter box.
 - **Old HTML docs keep working** and get the current comment engine automatically. `html-to-doc-md.py` converts them to Markdown.
-- Optional on macOS: `make-mac-app` builds an "Annotated Docs" app for Spotlight, the Dock and "Open With".
 
 ## What's new in 2.1
 
@@ -67,7 +66,6 @@ bash <skill>/assets/bin/annotated-docs-open path/to/doc.md
 `<skill>` is where the skill is installed (`~/.claude/skills/annotatable-html`, or inside `~/.claude/plugins/` for a plugin install). Claude runs this for you after writing a doc. Docs live in `~/annotated-docs/` (change it with `ANNOT_DOCS_HOME`); the port is 4318 (`ANNOT_PORT`).
 
 - **Over SSH:** run the same command on the server. It prints the address and the line to run on your own computer, `ssh -N -L 4318:127.0.0.1:4318 <host>`. Then open the address locally.
-- **macOS app (optional):** `bash <skill>/assets/bin/make-mac-app` builds `~/Applications/Annotated Docs.app`, a launcher for Spotlight, the Dock and "Open With" on `.md` / `.html` files.
 
 ## Requirements
 

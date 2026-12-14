@@ -53,6 +53,17 @@ function protectMath(body) {
   return { body: parts.join(''), restore: html => html.replace(/zzmathzz(\d+)zz/g, (_, i) => esc(saved[+i])), count: saved.length };
 }
 
+// A hand-drawn figure (<svg> … </svg>) must reach the page in one piece. Markdown ends a block of
+// raw HTML at the first blank line, so a blank line inside a figure would cut it in half and spill
+// its labels out as text. Blank lines carry no meaning inside SVG, so they are removed.
+function keepFiguresWhole(body) {
+  const parts = body.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~)/);
+  for (let i = 0; i < parts.length; i += 2) {
+    parts[i] = parts[i].replace(/<svg\b[\s\S]*?<\/svg>/gi, svg => svg.replace(/\n[ \t]*(?=\n)/g, ''));
+  }
+  return parts.join('');
+}
+
 function makeRenderer() {
   const md = new MarkdownIt({ html: true, linkify: true, typographer: false });
   md.linkify.set({ fuzzyLink: false });   // only real web addresses become links, not file names like README.md
@@ -139,7 +150,7 @@ function captions(html) {
 function renderDoc({ file, kitUrl, layout, threadsUrl, base }) {
   const src = fs.readFileSync(file, 'utf8');
   const { meta, body } = frontMatter(src);
-  const math = protectMath(body);
+  const math = protectMath(keepFiguresWhole(body));
   renderer = renderer || makeRenderer();
   let html = captions(math.restore(renderer.render(math.body)));
   // Title: front matter, else the first "# " heading (which then stays as the page's h1).

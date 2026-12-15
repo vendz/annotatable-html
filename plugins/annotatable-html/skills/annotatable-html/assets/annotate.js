@@ -1565,7 +1565,19 @@ ${JSON.stringify(batch, null, 2)}`;
     if (location.protocol === 'file:') return;
     try { const r = await fetch('/__annot/ping', { cache: 'no-store' }); BRIDGE = r.ok && !!(await r.json()).ok; } catch (e) { return; }
     // Check in once a minute while this page is open, so an on-demand helper knows a doc is in use.
-    if (BRIDGE) setInterval(() => { fetch('/__annot/ping', { cache: 'no-store' }).catch(() => {}); }, 60 * 1000);
+    // A browser may pause timers in a background tab, so also check in the moment the reader comes
+    // back. If the helper has stopped by then, say so once, with how to start it again.
+    if (BRIDGE) {
+      let warned = false;
+      const checkIn = () => fetch('/__annot/ping', { cache: 'no-store' }).then(() => { warned = false; }).catch(() => {
+        if (warned || document.hidden) return;
+        warned = true;
+        toast('The docs helper has stopped. Double-click "Open annotated docs (live)" in your docs folder, then reload.', null, null, 12000);
+      });
+      setInterval(checkIn, 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIn(); });
+      addEventListener('focus', checkIn);
+    }
     if (!BRIDGE) return;
     try { const r = await fetch('/__annot/models', { cache: 'no-store' }); if (r.ok) MODELS = await r.json(); } catch (e) {}
     if (MODELS && !validChoice(choice)) { choice = defaultChoice(); if (choice) writeLS(CHOICEKEY, choice); }

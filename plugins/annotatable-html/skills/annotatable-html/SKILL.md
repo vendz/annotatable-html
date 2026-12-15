@@ -49,7 +49,7 @@ The comments look and move like the ones in claude.ai docs: margin cards next to
 A doc is **content only**. Everything else (layout, styles, components, diagrams, math, the comment engine) is the **shared kit**, served live by one helper, so a kit change updates every doc at once. Nothing is copied into doc folders.
 
 - **The kit** (all in this skill's `assets/`): `annotate.js` (comments), `doc-layout.html` + `doc.css` + `doc.js` (the look, section rail, diagrams, math), `render-doc.js` + `vendor/markdown-it.min.js` (Markdown → page). The helper serves them at `/_kit/…`. Any page's own `annotate.js` / `doc.css` / `doc.js` request also gets the kit's current file, so old HTML docs and old engine copies in project folders never go stale.
-- **The helper** (`annotate-bridge.js`) runs **on demand**: `assets/bin/annotated-docs-open` starts it if needed (port 4318, root `~/annotated-docs`, logs to `~/Library/Logs/annotated-docs.log`), and it exits about 10 minutes after the last doc tab closes (`ANNOT_IDLE_EXIT_MIN`). No login service, no Terminal window, no port open while no doc is open. It refuses requests whose Host header is not `127.0.0.1` / `localhost` (blocks DNS rebinding).
+- **The helper** (`annotate-bridge.js`) runs **on demand**: `assets/bin/annotated-docs-open` starts it if needed (port 4318, root `~/annotated-docs`, logs to `~/Library/Logs/annotated-docs.log`), and it exits about 60 minutes after the last doc tab stops checking in (`ANNOT_IDLE_EXIT_MIN`; open pages check in every minute and again when the reader returns, because browsers pause timers in background tabs). No login service, no Terminal window, no port open while no doc is open. It refuses requests whose Host header is not `127.0.0.1` / `localhost` (blocks DNS rebinding).
 - **Opening docs:** the opener above, or the launcher `Open annotated docs (live).command` in the docs home, which runs the opener for the home page.
 
 1. **Write the doc** as `~/annotated-docs/<name>.md` in the format under "Writing a doc" below. Front matter needs at least `title:`; the home page lists only Markdown files that have it.
@@ -191,7 +191,7 @@ The key finding first, in two to four sentences. Define any label used below (fo
 - Code fences with a language; they get a Copy button.
 - A ```` ```mermaid ```` fence for a diagram. An italic line right after it (`*What to notice.*`) is its caption.
 - `<details><summary>Full derivation</summary> … </details>` (blank lines around the Markdown inside) for long side detail.
-- A raw `<svg>` with `aria-label` for a hand-drawn figure, colors as `currentColor` or the classes `muted` / `accent` / `warn`; an italic line after it is its caption.
+- A raw `<svg>` with `aria-label` for a hand-drawn figure, colors as `currentColor` or the classes `muted` / `accent` / `warn`; an italic line after it is its caption. Give it a `viewBox` but no `width` (a fixed width stops it shrinking, so the page scrolls sideways on a phone), and leave a blank line between `</svg>` and the caption (without it the caption stays raw text with visible asterisks). Put formulas in the caption, not in `<text>`.
 
 **Diagrams.** `doc.js` draws them with the ELK layout: aligned rows, straight right-angle arrows, rounded boxes, page colors.
 - Prefer `flowchart TD`. Use `LR` only for four or fewer boxes in a row.

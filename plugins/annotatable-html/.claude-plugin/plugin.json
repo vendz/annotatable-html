@@ -2,7 +2,7 @@
   "name": "annotatable-html",
   "displayName": "Annotatable HTML",
   "description": "Docs you can talk back to: Claude writes plain Markdown, a shared kit renders it, and you select any part to ask a question that Claude or Codex answers in a card beside it. Works on your own Claude Code or Codex login, on macOS, Linux and over SSH.",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "author": {
     "name": "vendz",
     "url": "https://github.com/vendz"

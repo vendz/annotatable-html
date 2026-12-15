@@ -9,7 +9,7 @@
 set -u
 DOCS_HOME="${ANNOT_DOCS_HOME:-$HOME/annotated-docs}"
 PORT="${ANNOT_PORT:-4318}"
-IDLE_MIN="${ANNOT_IDLE_EXIT_MIN:-10}"
+IDLE_MIN="${ANNOT_IDLE_EXIT_MIN:-60}"
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd -P)"
 BRIDGE="$HERE/../annotate-bridge.js"
 if [ "$(uname)" = "Darwin" ]; then LOG="$HOME/Library/Logs/annotated-docs.log"

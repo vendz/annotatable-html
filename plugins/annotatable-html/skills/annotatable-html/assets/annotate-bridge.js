@@ -495,16 +495,32 @@ function originNote(base) {
 }
 
 /* ---------------------------------- prompts ---------------------------------- */
+// Answers show in a small comment card, so they must be short. These rules replace any older
+// answer rules a session was primed with; a length check after each answer enforces them.
+const ANSWER_WORD_LIMIT = 120;   // the target given to the model
+const ANSWER_HARD_LIMIT = Number(process.env.ANNOT_ANSWER_HARD_LIMIT) || 170;   // over this, the bridge asks the model to shorten its answer
 const STYLE_RULES = [
-  'How to write every answer:',
-  '- Answer about the exact text the reader highlighted. Tie every point back to its words, names and numbers; a generic textbook definition on its own is not an answer.',
-  '- Start with the direct answer in one or two sentences.',
-  '- Then explain until it is clear. Define each term in the highlight the reader may not know, go through the reasoning step by step, and add a small concrete example or worked numbers when that helps. A simple factual question gets a short answer; "I don\'t understand", "why" or "how" gets a full explanation from the ground up.',
-  '- Plain English, like a good tutor talking to one person. No jargon; if a technical term is unavoidable, explain it in a few words.',
+  'How to write every answer (these rules replace any earlier answer rules in this session):',
+  `- Keep it short: at most ${ANSWER_WORD_LIMIT} words, and fewer when you can. A simple question gets one to three sentences. "Why", "how" and "I don't understand" also get a short answer: the key idea, not a full lesson. The reader will ask a follow-up if they want more.`,
+  '- The first sentence is the direct answer. Then add only what the reader needs to understand it: at most one short paragraph or three to five short bullets.',
+  '- Answer about the exact text the reader highlighted. Use its own words, names and numbers. A generic textbook definition is not an answer.',
+  '- No headings, no preamble, no restating the question, no summary at the end, no "let me know" closer. Do not cover side topics the reader did not ask about.',
+  '- Never open with an apology or a comment on your earlier answer ("Sorry", "That was too dense", "Here is the simple version"). If the reader is confused, just give the simpler answer.',
+  '- State a caveat once per thread. If an earlier answer in this thread already said it (for example that the doc marks something as inference, or has no measured number), do not say it again. Within one answer, put each caveat in one sentence only, and do not end the answer by repeating a caveat you already gave.',
+  '- Plain English, short sentences, common words. No jargon; if a technical term is unavoidable, explain it in a few words.',
   '- Do not name files, paths, functions or variables unless the reader asks for them. Describe what the code does instead.',
   '- Say plainly when you are not sure or the doc does not say. Do not guess facts the doc does not contain.',
-  '- Write math in LaTeX: \\( … \\) inside a sentence, \\[ … \\] on its own line. Put code in fenced blocks with the language name (```python). Small comparisons can be a markdown table. The page renders all of these.',
+  '- Write math in LaTeX: \\( … \\) inside a sentence, \\[ … \\] on its own line. Put code in fenced blocks with the language name (```python), and only when the reader asks for code. A small markdown table is fine for a comparison.',
+  `- Only when the reader explicitly asks for detail ("in detail", "explain fully", "step by step", "walk me through") may you go past ${ANSWER_WORD_LIMIT} words, and even then stay tight.`,
 ].join('\n');
+// Prose words only: code blocks and display math don't count toward the limit.
+function answerWords(text) {
+  return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\\\[[\s\S]*?\\\]/g, ' ').split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).length;
+}
+const WANTS_DETAIL = /\b(in (more )?detail|detailed|explain (it )?fully|full explanation|in depth|step[- ]by[- ]step|walk me through|elaborate|thorough|long(er)? answer|more detail)\b/i;
+function buildShortenPrompt(words) {
+  return `Your answer has ${words} words. That is too long for the comment card. Rewrite it in at most ${ANSWER_WORD_LIMIT} words: keep the direct answer and the one or two points that matter most, and drop the rest. Reply with ONLY the rewritten answer.`;
+}
 function buildBasePrompt(base, projectDir) {
   const doc = docName(base);
   const origin = originNote(base);
@@ -857,6 +873,17 @@ async function answerThread(base, item, choice, emit) {
     if (r.ok) sessionId = r.sessionId;
   }
   if (!r.ok) return { ok: false, error: r.error, warning };
+
+  // Enforce the length rule whatever the model: a too-long answer is rewritten shorter in the
+  // same session. If the rewrite fails or is not shorter, the original answer is kept.
+  const words = answerWords(r.text);
+  if (words > ANSWER_HARD_LIMIT && sessionId && !item.questions.some(q => WANTS_DETAIL.test(q))) {
+    console.log(`✂ ${base}#${item.id}: answer has ${words} words; asking for a shorter one`);
+    onReset();
+    const s = await runModel(choice, { prompt: buildShortenPrompt(words), resumeId: sessionId, image: null, addDirs, onDelta, onReset });
+    if (s.ok && answerWords(s.text) < words) { r = Object.assign({}, r, { text: s.text, secs: (Number(r.secs) + Number(s.secs)).toFixed(1) }); sessionId = s.sessionId || sessionId; }
+    else { onReset(); onDelta(r.text); }
+  }
 
   // The bridge (not the model) writes the answer into the threads file, under the doc lock.
   const entry = await withQueue('doc:' + base, () => {

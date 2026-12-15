@@ -1447,8 +1447,11 @@ Merge the entries below into it, keyed by "id". Rules:
   • Keep each "label" and "anchor" EXACTLY as given. That is how the page re-locates the mark.
   • "messages" is an ordered array. For each item, append {role:"user",text:<their question>}
     followed immediately by {role:"claude",text:<your answer>}. Preserve existing messages.
-  • Write answers in plain English: short, direct, no jargon. Lead with the answer in one or two
-    sentences. Only name files, functions or code when the question asks for them. Markdown is OK.
+  • Keep each answer short: at most 120 words, first sentence is the direct answer, then at most
+    one short paragraph or 3-5 bullets. No headings, preamble, recap or side topics. No apology
+    openers. Say each caveat once per thread, not again in follow-ups. Go longer
+    only when the reader explicitly asks for detail. Plain English, no jargon. Only name files,
+    functions or code when the question asks for them. Markdown is OK.
   • If the file is new, write:  window.${CFG.threadsVar} = { ...these entries... };
   • This is a plain file edit. Do NOT commit, push, or touch git.
 

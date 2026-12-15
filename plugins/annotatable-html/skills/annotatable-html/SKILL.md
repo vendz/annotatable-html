@@ -41,7 +41,7 @@ The comments look and move like the ones in claude.ai docs: margin cards next to
 - **The page never moves when comments come and go.** To make room for the card column the engine pushes the page with `padding-right` on `<html>`, computed from the window width only (a centred column moves half the push; a fluid page gets the whole column).
 - **Theme** follows the doc's own background (light or dark), not the OS. Override with `ANNOTATE_CONFIG = { theme: 'light' | 'dark' }`.
 - **Deep link:** focusing a thread sets `#az=<id>` in the URL; opening that link focuses the thread.
-- Answer style: plain English, concise, no jargon, no file/function names unless the reader asks. The rules live in the bridge's answer prompt and in the Copy batch text.
+- Answer style: short and precise (at most about 120 words unless the reader asks for detail), direct answer first, no apology openers, each caveat said once per thread, plain English, no jargon, no file/function names unless the reader asks. The rules live in the bridge's answer prompt and in the Copy batch text. The bridge also checks each answer's length: if it is far over the limit, it asks the same model session for a shorter rewrite, so the rule holds for every model.
 - Assets live in this skill's `assets/`: `annotate.js` (self-mounting engine), `annotate-bridge.js` (the helper), `render-doc.js` + `vendor/` (Markdown docs), `bin/` (opener, app source, HTML-to-Markdown converter), `threads.template.js`.
 
 ## How to implement (content-only docs + shared kit, the default)

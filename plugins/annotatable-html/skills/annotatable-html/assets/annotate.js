@@ -180,7 +180,7 @@
   .card.enter{opacity:0;translate:0 4px} .card.leave{opacity:0;translate:12px 0;pointer-events:none}
   .card.pinned{transition:translate .2s var(--ease),opacity .2s,box-shadow .2s}
   .card .inner{padding:16px} .card .msgwrap{position:relative}
-  .scroll{max-height:min(456px,calc(55vh + 16px));overflow-y:auto;margin:-6px -8px -8px;padding:6px 8px 8px;scrollbar-width:thin;scrollbar-color:var(--ghost-2) transparent}
+  .scroll{max-height:min(456px,calc(55vh + 16px));overflow-y:auto;overscroll-behavior:contain;margin:-6px -8px -8px;padding:6px 8px 8px;scrollbar-width:thin;scrollbar-color:var(--ghost-2) transparent}
   .card:not(.on):not(.lifted) .scroll{max-height:140px;overflow:hidden}
   .card.clipped:not(.on):not(.lifted) .scroll{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
   .tcard .scroll{max-height:none;overflow:visible;margin:0;padding:0}
@@ -207,6 +207,14 @@
   .card.sheet .msgwrap{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
   .card.sheet .scroll{max-height:none;flex:0 1 auto;min-height:0;overscroll-behavior:contain}
   .card.sheet .slot{flex:none} .card.sheet .ctl{top:16px;right:16px}
+  /* Expanded card: fills the window (16px margin, page dimmed behind) for focused back-and-forth.
+     Messages fill the height with the reply box at the bottom, in a centred readable column. */
+  .card.sheet{top:16px!important;bottom:16px;left:16px;right:16px;width:auto;box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop),0 0 0 100vmax rgba(0,0,0,.32)}
+  .card.sheet .inner{height:100%;max-height:none;padding:24px}
+  .card.sheet .inner>*{width:100%;max-width:880px;margin-inline:auto}
+  .card.sheet .shead{width:min(880px,100% - 144px);margin:-2px auto 12px}
+  .card.sheet .msgwrap{flex:1 1 auto} .card.sheet .scroll{flex:1 1 auto}
+  .card.sheet .body .fig svg,.ui.pwide .body .fig svg{max-width:640px;max-height:60vh;margin:0 auto}
   .card.sheet .ed,.ui.pwide .tcard .ed,.ui.pwide .pnew .ed{max-height:min(40vh,420px)}
   .card.sheet .body table,.ui.pwide .tcard .body table{font-size:13px}
   .card.sheet .body th,.card.sheet .body td,.ui.pwide .tcard .body th,.ui.pwide .tcard .body td{padding:6px 10px}
@@ -235,6 +243,13 @@
   .hljs-comment,.hljs-code,.hljs-formula{color:var(--hc)} .hljs-name,.hljs-quote,.hljs-selector-tag,.hljs-selector-pseudo,.hljs-addition{color:var(--hn)}
   .hljs-deletion{color:var(--hk)} .hljs-emphasis{font-style:italic} .hljs-strong,.hljs-section{font-weight:600}
   .body .katex-display{margin:6px 0;overflow-x:auto;overflow-y:hidden}
+  .body .fig{margin:8px 0;padding:8px;border-radius:10px;background:var(--tint);cursor:zoom-in;color:var(--t1)}
+  .body .fig svg{display:block;width:100%;height:auto;max-height:420px;fill:currentColor;font-family:${SANS};font-size:12px;overflow:visible}
+  .body .fig.drawing,.body .fig .drawing{cursor:default;color:var(--t3);font-size:12px;text-align:center;padding:14px 0}
+  .fig .muted,.lightbox .muted{color:var(--t3)} .fig .accent,.lightbox .accent{color:var(--accent)} .fig .warn,.lightbox .warn{color:var(--danger)}
+  .lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+  .lb-in{background:var(--surface);color:var(--t1);border-radius:16px;padding:24px;width:min(92vw,900px);max-height:88vh;box-shadow:var(--sh-pop)}
+  .lb-in svg{display:block;width:100%;height:auto;max-height:calc(88vh - 48px);fill:currentColor;font-family:${SANS};font-size:12px}
   .body .tex{font:12px ${MONO};color:var(--t2)} .body .tex.disp{display:block;margin:6px 0;white-space:pre-wrap}
   .body .tbl{overflow-x:auto;margin:6px 0;--cover:var(--rowbg,var(--surface));
     background:linear-gradient(to right,var(--cover) 40%,transparent) 0 0/36px 100% no-repeat local,linear-gradient(to left,var(--cover) 40%,transparent) 100% 0/36px 100% no-repeat local,
@@ -271,11 +286,16 @@
   .panel{position:fixed;top:0;right:0;bottom:0;width:320px;background:var(--surface);box-shadow:inset 1px 0 0 var(--line);display:flex;flex-direction:column;z-index:30;
     translate:100% 0;visibility:hidden;transition:translate .3s var(--ease),visibility 0s .3s}
   .ui.panel-open .panel{translate:0 0;visibility:visible;transition:translate .3s var(--ease),width .3s var(--ease)}
-  .ui.pwide .panel{width:min(760px,calc(100vw - 140px));box-shadow:inset 1px 0 0 var(--line),var(--sh-pop)}
-  .ui.pwide.panel-open .top{right:calc(min(760px,100vw - 140px) + 16px)}
   .ph{display:flex;align-items:center;gap:2px;height:56px;padding:0 10px 0 18px;flex:none}
   .ph h3{margin:0;font:520 14px/20px ${SANS}} .ph .n{color:var(--t3);font-size:13px;margin:0 auto 0 8px;font-variant-numeric:tabular-nums}
-  .plist{overflow:auto;flex:1;padding:4px 0 40px;scrollbar-width:thin}
+  /* min-height:0 lets the list stop at the window edge and scroll. Without it the list grows to fit
+     its threads, so when they are taller than the window (zoomed in) nothing scrolls and the wheel
+     moves the page behind. contain: reaching the end of the list never scrolls the page. */
+  .plist{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain;padding:4px 0 40px;scrollbar-width:thin}
+  /* Expanded panel: the whole window, threads in a centred column that stays readable. */
+  .ui.pwide .panel{width:100%}
+  .ui.pwide.panel-open .top{opacity:0;pointer-events:none}
+  .ui.pwide .plist>*,.ui.pwide .pnew{max-width:880px;margin-inline:auto}
   .pnew{padding:12px 18px 16px;box-shadow:inset 0 -1px 0 var(--line)}
   .tcard{--rowbg:var(--surface);position:relative;padding:14px 18px;cursor:pointer;overflow:hidden;transition:background-color .12s,opacity .2s var(--ease),max-height .26s var(--ease),padding .26s var(--ease)}
   .tcard:hover,.tcard.on{background:var(--tint);--rowbg:color-mix(in srgb,var(--surface),var(--t1) 3%)}
@@ -432,6 +452,83 @@
       .replace(/(^|[^\\$\w])\$(?!\s)([^$\n]+?)(?<!\s)\$(?![\w$])/g, (r, pre, t) => pre + put(r.slice(pre.length), t, false));
     return text.replace(/\u0002(\d+)\u0002/g, (_, i) => codes[i]);
   }
+  /* Drawings in answers. A ```svg fence is a hand-drawn figure; a ```mermaid fence is a flow,
+     sequence or state diagram. Model output is untrusted, so an SVG keeps only drawing elements
+     and plain attributes: no scripts, event handlers, links, styles or outside references. */
+  const SVG_TAGS = new Set(['svg', 'g', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path', 'text', 'tspan', 'defs', 'marker', 'title', 'desc']);
+  const SVG_ATTRS = new Set(['viewBox', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'd', 'points', 'transform',
+    'fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'stroke-opacity',
+    'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'dx', 'dy', 'class', 'id', 'marker-start', 'marker-mid', 'marker-end',
+    'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'markerUnits', 'preserveAspectRatio', 'aria-label', 'role']);
+  const unesc = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  let figSeq = 0;
+  function cleanSvg(src) {
+    let doc;
+    try { doc = new DOMParser().parseFromString(src.trim(), 'image/svg+xml'); } catch (e) { return null; }
+    const top = doc.documentElement;
+    if (!top || top.nodeName !== 'svg' || doc.getElementsByTagName('parsererror').length) return null;
+    const pre = 'az' + (++figSeq) + '-';   // ids are made unique, so two cards' arrowheads never clash
+    const walk = el => {
+      for (const c of [...el.children]) { if (SVG_TAGS.has(c.nodeName)) walk(c); else c.remove(); }
+      for (const a of [...el.attributes]) {
+        const v = a.value, local = v.match(/^\s*url\(\s*#([\w-]+)\s*\)\s*$/);
+        if (!SVG_ATTRS.has(a.name) || /javascript:|data:|expression\(/i.test(v) || (/url\(/i.test(v) && !local)) { el.removeAttribute(a.name); continue; }
+        if (local) el.setAttribute(a.name, 'url(#' + pre + local[1] + ')');
+        else if (a.name === 'id') el.setAttribute('id', pre + v);
+      }
+    };
+    walk(top);
+    if (!top.getAttribute('viewBox')) { const w = parseFloat(top.getAttribute('width')), h = parseFloat(top.getAttribute('height')); if (w > 0 && h > 0) top.setAttribute('viewBox', `0 0 ${w} ${h}`); }
+    top.removeAttribute('width'); top.removeAttribute('height');   // the card sets the size
+    top.setAttribute('role', 'img');
+    return new XMLSerializer().serializeToString(top).replace(/ xmlns(:\w+)?="[^"]*"/g, '');
+  }
+  const figHTML = (inner, cls = '') => `<div class="fig${cls}" title="Click to enlarge">${inner}</div>`;
+  function drawingBlock(lang, rawEscaped, closed) {
+    if (!closed) return '<div class="fig drawing">Drawing…</div>';   // still streaming in
+    const src = unesc(rawEscaped);
+    if (lang === 'svg') { const s = cleanSvg(src); return s ? figHTML(s) : null; }
+    return `<div class="fig fig-mermaid" title="Click to enlarge" data-src="${esc(src)}"><div class="drawing">Drawing…</div></div>`;
+  }
+  // Mermaid draws asynchronously; each diagram is drawn once and kept by its source.
+  const MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs';
+  const mermaidSvgs = new Map();
+  let mermaidMod = null;
+  function renderFiguresIn(el) {
+    el.querySelectorAll('.fig-mermaid[data-src]').forEach(box => {
+      const src = box.getAttribute('data-src'), dark = ui.dataset.theme === 'dark', key = (dark ? 'd:' : 'l:') + src;
+      // A failed diagram shows its source as plain code.
+      const put = (b, svg) => { b.innerHTML = svg || '<pre>' + esc(src) + '</pre>'; b.removeAttribute('data-src'); };
+      if (mermaidSvgs.has(key)) { const v = mermaidSvgs.get(key); if (v !== 'pending') put(box, v); return; }   // pending: the render in flight fills this box too
+      mermaidSvgs.set(key, 'pending');
+      mermaidMod = mermaidMod || import(MERMAID_URL).then(m => m.default);
+      // Settings travel inside the diagram, so the doc's own Mermaid setup is left alone.
+      const init = `%%{init: ${JSON.stringify({ theme: dark ? 'dark' : 'neutral', fontFamily: SANS, flowchart: { htmlLabels: false, useMaxWidth: true }, sequence: { useMaxWidth: true, mirrorActors: false } })}}%%\n`;
+      mermaidMod.then(m => m.render('azm' + (++figSeq), init + src)).then(r => r.svg, () => null).then(svg => {
+        mermaidSvgs.set(key, svg);
+        // Fill every box showing this diagram now: the card may have been redrawn while it rendered.
+        for (const b of root.querySelectorAll('.fig-mermaid[data-src]')) if (b.getAttribute('data-src') === src) put(b, svg);
+      });
+    });
+  }
+  // Click a drawing to see it large.
+  function openFigure(fig) {
+    const svg = fig.querySelector('svg'); if (!svg) return;
+    const lb = document.createElement('div'); lb.className = 'lightbox'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-label', 'Drawing, enlarged');
+    const inner = document.createElement('div'); inner.className = 'lb-in'; inner.appendChild(svg.cloneNode(true));
+    // About twice the drawn size: larger, and the labels grow past reading size.
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    if (vb && vb.width) inner.style.width = `min(92vw, ${Math.round(vb.width * 2 + 48)}px)`;
+    lb.appendChild(inner);
+    const close = () => { lb.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    lb.addEventListener('click', close); document.addEventListener('keydown', onKey, true);
+    ui.appendChild(lb);
+  }
+  root.addEventListener('click', e => {
+    const fig = e.target.closest && e.target.closest('.body .fig');
+    if (fig && fig.querySelector('svg')) { e.stopPropagation(); openFigure(fig); }
+  });
   function md(src) {
     const maths = [], out = [];
     let chunk = [], inFence = false;
@@ -444,7 +541,10 @@
     let html = '', inUL = false, inOL = false, para = [], fence = null, code = [];
     const closeLists = () => { if (inUL) { html += '</ul>'; inUL = false; } if (inOL) { html += '</ol>'; inOL = false; } };
     const flush = () => { if (para.length) { html += '<p>' + inlineMd(para.join('<br>')) + '</p>'; para = []; } };
-    const codeBlock = () => '<pre><code' + (fence ? ' class="language-' + fence + '"' : '') + '>' + code.join('\n') + '</code></pre>';
+    const codeBlock = (closed = true) => {
+      if (fence === 'svg' || fence === 'mermaid') { const d = drawingBlock(fence, code.join('\n'), closed); if (d) return d; }
+      return '<pre><code' + (fence ? ' class="language-' + fence + '"' : '') + '>' + code.join('\n') + '</code></pre>';
+    };
     const cells = l => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => inlineMd(c.trim()));
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
@@ -465,7 +565,7 @@
       if ((m = line.match(/^[-*•]\s+(.*)$/))) { flush(); if (inOL) { html += '</ol>'; inOL = false; } if (!inUL) { html += '<ul>'; inUL = true; } html += '<li>' + inlineMd(m[1]) + '</li>'; continue; }
       closeLists(); para.push(line);
     }
-    if (fence !== null) html += codeBlock();
+    if (fence !== null) html += codeBlock(false);
     flush(); closeLists();
     return html.replace(/\u0001(\d+)\u0001/g, (_, i) => maths[i]);
   }
@@ -860,8 +960,12 @@
     let cr = content.getBoundingClientRect();
     if (cr.right + GAP <= cardX) { railFits = true; return; }
     const push = p => { HTML.style.setProperty('--az-pad', p + 'px'); HTML.classList.add('az-pad'); return content.getBoundingClientRect(); };
-    let p = Math.ceil(2 * (cr.right + GAP - cardX));          // a centred column moves by half the push
+    // Try the smallest push first: a fluid page moves its right edge by the whole push, so this fits it.
+    // A centred column moves by only half, so it falls through to twice the amount (same as before).
+    const over = cr.right + GAP - cardX;
+    let p = Math.ceil(over);
     cr = push(p);
+    if (cr.right + GAP > cardX + 1) { p = Math.ceil(2 * over); cr = push(p); }
     if (cr.right + GAP > cardX + 1) { p = W - cardX + GAP; cr = push(p); }   // a fluid page: reserve the whole column
     railFits = cr.right + GAP <= cardX + 1 && W - p >= 560;
     if (!railFits) { HTML.classList.remove('az-pad'); HTML.style.removeProperty('--az-pad'); }
@@ -980,7 +1084,7 @@
     const msgs = el.querySelector('.msgs'), h = id === DRAFT ? '' : msgsHTML(id);
     if (el._h !== h) {
       const sc = el.querySelector('.scroll'), atEnd = sc && sc.scrollHeight - sc.clientHeight - sc.scrollTop < 24;
-      msgs.innerHTML = h; el._h = h; highlightIn(msgs);
+      msgs.innerHTML = h; el._h = h; highlightIn(msgs); renderFiguresIn(msgs);
       if (sc && atEnd && answering[id]) sc.scrollTop = sc.scrollHeight;
     }
     const q = el.querySelector('.quote'), t = threads[id];
@@ -1447,9 +1551,13 @@ Merge the entries below into it, keyed by "id". Rules:
   • Keep each "label" and "anchor" EXACTLY as given. That is how the page re-locates the mark.
   • "messages" is an ordered array. For each item, append {role:"user",text:<their question>}
     followed immediately by {role:"claude",text:<your answer>}. Preserve existing messages.
-  • Keep each answer short: at most 120 words, first sentence is the direct answer, then at most
-    one short paragraph or 3-5 bullets. No headings, preamble, recap or side topics. No apology
-    openers. Say each caveat once per thread, not again in follow-ups. Go longer
+  • Tight style: answer like a spoken reply. At most 2 sentences (about 50 words); up to about
+    100 for why/how/explain questions. First sentence is the answer. Add one short gotcha line only
+    if the reader would otherwise misread or make a mistake. Everyday words, no acronyms the reader
+    or doc has not used. No headings, preamble, apology, recap, hedges or closing offer. Say each
+    caveat once per thread. When a picture explains it
+    better, add one small drawing in a \`\`\`svg fence (viewBox about 320 wide, currentColor and the
+    classes accent / muted / warn, no fixed colors) or a \`\`\`mermaid fence. Go longer
     only when the reader explicitly asks for detail. Plain English, no jargon. Only name files,
     functions or code when the question asks for them. Markdown is OK.
   • If the file is new, write:  window.${CFG.threadsVar} = { ...these entries... };

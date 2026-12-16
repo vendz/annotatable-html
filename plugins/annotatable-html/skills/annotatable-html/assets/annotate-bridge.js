@@ -495,32 +495,29 @@ function originNote(base) {
 }
 
 /* ---------------------------------- prompts ---------------------------------- */
-// Answers show in a small comment card, so they must be short. These rules replace any older
-// answer rules a session was primed with; a length check after each answer enforces them.
-const ANSWER_WORD_LIMIT = 120;   // the target given to the model
-const ANSWER_HARD_LIMIT = Number(process.env.ANNOT_ANSWER_HARD_LIMIT) || 170;   // over this, the bridge asks the model to shorten its answer
+// Answers follow the "Tight" style (spoken-answer brevity, plain words), adapted for a comment card:
+// drawings are allowed and do not count, and math is kept where the doc uses it. These rules replace
+// any older answer rules a session was primed with.
+const ANSWER_WORD_LIMIT = 50;      // default: about two sentences
+const EXPLAIN_WORD_LIMIT = 100;    // "why", "how", "explain", "I don't understand"
 const STYLE_RULES = [
-  'How to write every answer (these rules replace any earlier answer rules in this session):',
-  `- Keep it short: at most ${ANSWER_WORD_LIMIT} words, and fewer when you can. A simple question gets one to three sentences. "Why", "how" and "I don't understand" also get a short answer: the key idea, not a full lesson. The reader will ask a follow-up if they want more.`,
-  '- The first sentence is the direct answer. Then add only what the reader needs to understand it: at most one short paragraph or three to five short bullets.',
+  'How to write every answer (Tight style; these rules replace any earlier answer rules in this session):',
+  `- Answer like a spoken reply on a call. Default: at most 2 sentences and about ${ANSWER_WORD_LIMIT} words. The first sentence is the answer.`,
+  `- When the reader asks why, how, to explain, or says they don't understand, you may use up to about ${EXPLAIN_WORD_LIMIT} words: the key idea, not a lesson. Still cut every word you can. The reader will ask a follow-up if they want more.`,
+  '- Use a list or table only for real data or steps, never as decoration. When you use one, include every row the data needs; do not drop rows to save space. Table rows do not count toward the word limit.',
+  '- The one exception to the limits, the gotcha line: if there is a fact the reader needs so they do not misread the doc or make a mistake (a number that only holds in one case, a claim the doc marks as a guess, a step that breaks something else), add it as one short sentence. Only gotchas count. Background, alternatives, extra examples and how it works inside do not.',
   '- Answer about the exact text the reader highlighted. Use its own words, names and numbers. A generic textbook definition is not an answer.',
-  '- No headings, no preamble, no restating the question, no summary at the end, no "let me know" closer. Do not cover side topics the reader did not ask about.',
-  '- Never open with an apology or a comment on your earlier answer ("Sorry", "That was too dense", "Here is the simple version"). If the reader is confused, just give the simpler answer.',
-  '- State a caveat once per thread. If an earlier answer in this thread already said it (for example that the doc marks something as inference, or has no measured number), do not say it again. Within one answer, put each caveat in one sentence only, and do not end the answer by repeating a caveat you already gave.',
-  '- Plain English, short sentences, common words. No jargon; if a technical term is unavoidable, explain it in a few words.',
+  '- Plain language, as if talking to a smart friend outside the field. Everyday words ("slow" not "latency", "runs at the same time" not "concurrent"). Say what a thing does, not its technical name; if you must use a term the reader and the doc have not used, add what it is in a few plain words. No acronyms the reader or the doc has not used. Short sentences, one idea each; do not stack nouns. Reread before sending and replace any word a non-specialist would have to look up. When the reader asks for the exact term, a name, a command or code, give it exactly.',
+  '- Never write: a preamble, a restatement of the question, an apology or comment on your earlier answer ("Sorry", "Here is the simple version"), headings, a recap, hedges, or a closing offer of more help. If the reader is confused, just give the simpler answer.',
+  '- State a caveat once per thread. If an earlier answer in this thread already said it, do not say it again. Within one answer, say each caveat in one sentence only.',
   '- Do not name files, paths, functions or variables unless the reader asks for them. Describe what the code does instead.',
   '- Say plainly when you are not sure or the doc does not say. Do not guess facts the doc does not contain.',
-  '- Write math in LaTeX: \\( … \\) inside a sentence, \\[ … \\] on its own line. Put code in fenced blocks with the language name (```python), and only when the reader asks for code. A small markdown table is fine for a comparison.',
-  `- Only when the reader explicitly asks for detail ("in detail", "explain fully", "step by step", "walk me through") may you go past ${ANSWER_WORD_LIMIT} words, and even then stay tight.`,
+  '- Use math only when the doc uses it or the reader asks; then write LaTeX: \\( … \\) inside a sentence, \\[ … \\] on its own line. Code goes in fenced blocks with the language name (```python), only when the reader asks for code.',
+  '- Draw when a picture explains it better than words: shapes, sizes, layouts, motion, how parts connect, before vs after, or the standard figure of a known idea (an autoencoder is an hourglass; a sparse autoencoder is a wide layer with a few units lit). Always draw when the reader asks you to draw, show, sketch or visualize. Also draw by default for "how does this work", "what does it look like" or "so it just does X?" questions about a mechanism, a shape, a data layout or a process: show the thing itself, for example two states side by side with the part that changes in accent (a cache before and after a lookup, a queue before and after a push). When unsure, draw. One small drawing per answer, right after the first sentence. The drawing does not count toward the word limit; with a drawing, the text can often be just the first sentence and one more.',
+  '- To draw, use a ```svg fence holding one <svg viewBox="0 0 320 H"> (H up to about 220). Build it from rect, circle, ellipse, line, polyline, polygon, path and text, with <marker> arrowheads in <defs>. Outlines: fill="none" stroke="currentColor". Meaning: class="accent" for the part that matters, "muted" for background parts, "warn" for a problem, each with fill="currentColor" or stroke="currentColor". Never fixed colors. Text font-size 11 to 13, labels of one to three words, nothing outside the viewBox, nothing overlapping. No style, script, image or links.',
+  '- For steps, messages between parties, or states, a ```mermaid fence (flowchart TD, sequenceDiagram or stateDiagram-v2, six boxes or fewer) also works. Never draw with ASCII characters.',
+  `- Only when the reader explicitly asks for detail ("in detail", "explain fully", "step by step", "walk me through") may you go past ${EXPLAIN_WORD_LIMIT} words, and even then cut every word you can.`,
 ].join('\n');
-// Prose words only: code blocks and display math don't count toward the limit.
-function answerWords(text) {
-  return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/\\\[[\s\S]*?\\\]/g, ' ').split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).length;
-}
-const WANTS_DETAIL = /\b(in (more )?detail|detailed|explain (it )?fully|full explanation|in depth|step[- ]by[- ]step|walk me through|elaborate|thorough|long(er)? answer|more detail)\b/i;
-function buildShortenPrompt(words) {
-  return `Your answer has ${words} words. That is too long for the comment card. Rewrite it in at most ${ANSWER_WORD_LIMIT} words: keep the direct answer and the one or two points that matter most, and drop the rest. Reply with ONLY the rewritten answer.`;
-}
 function buildBasePrompt(base, projectDir) {
   const doc = docName(base);
   const origin = originNote(base);
@@ -873,17 +870,6 @@ async function answerThread(base, item, choice, emit) {
     if (r.ok) sessionId = r.sessionId;
   }
   if (!r.ok) return { ok: false, error: r.error, warning };
-
-  // Enforce the length rule whatever the model: a too-long answer is rewritten shorter in the
-  // same session. If the rewrite fails or is not shorter, the original answer is kept.
-  const words = answerWords(r.text);
-  if (words > ANSWER_HARD_LIMIT && sessionId && !item.questions.some(q => WANTS_DETAIL.test(q))) {
-    console.log(`✂ ${base}#${item.id}: answer has ${words} words; asking for a shorter one`);
-    onReset();
-    const s = await runModel(choice, { prompt: buildShortenPrompt(words), resumeId: sessionId, image: null, addDirs, onDelta, onReset });
-    if (s.ok && answerWords(s.text) < words) { r = Object.assign({}, r, { text: s.text, secs: (Number(r.secs) + Number(s.secs)).toFixed(1) }); sessionId = s.sessionId || sessionId; }
-    else { onReset(); onDelta(r.text); }
-  }
 
   // The bridge (not the model) writes the answer into the threads file, under the doc lock.
   const entry = await withQueue('doc:' + base, () => {

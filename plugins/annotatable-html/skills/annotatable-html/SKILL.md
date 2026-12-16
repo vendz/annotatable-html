@@ -41,7 +41,7 @@ The comments look and move like the ones in claude.ai docs: margin cards next to
 - **The page never moves when comments come and go.** To make room for the card column the engine pushes the page with `padding-right` on `<html>`, computed from the window width only (a centred column moves half the push; a fluid page gets the whole column).
 - **Theme** follows the doc's own background (light or dark), not the OS. Override with `ANNOTATE_CONFIG = { theme: 'light' | 'dark' }`.
 - **Deep link:** focusing a thread sets `#az=<id>` in the URL; opening that link focuses the thread.
-- Answer style: short and precise (at most about 120 words unless the reader asks for detail), direct answer first, no apology openers, each caveat said once per thread, plain English, no jargon, no file/function names unless the reader asks. The rules live in the bridge's answer prompt and in the Copy batch text. The bridge also checks each answer's length: if it is far over the limit, it asks the same model session for a shorter rewrite, so the rule holds for every model.
+- Answer style: Tight (adapted from the Tight output style): a spoken-length reply, at most 2 sentences (about 50 words) by default and about 100 for why/how/explain questions, answer first, one short gotcha line only when the reader would otherwise misread or make a mistake, everyday words, no acronyms the reader or doc has not used, no preamble, apology, headings, recap, hedges or closing offer, each caveat said once per thread, no file/function names unless the reader asks. Drawings (a sanitized ```svg figure or a ```mermaid diagram) do not count toward the limit and are used whenever a picture explains it better. The rules live in the bridge's answer prompt and in the Copy batch text. Length comes from these instructions alone; the bridge never re-asks the model to shorten an answer.
 - Assets live in this skill's `assets/`: `annotate.js` (self-mounting engine), `annotate-bridge.js` (the helper), `render-doc.js` + `vendor/` (Markdown docs), `bin/` (opener, app source, HTML-to-Markdown converter), `threads.template.js`.
 
 ## How to implement (content-only docs + shared kit, the default)
@@ -193,8 +193,30 @@ The key finding first, in two to four sentences. Define any label used below (fo
 - `<details><summary>Full derivation</summary> … </details>` (blank lines around the Markdown inside) for long side detail.
 - A raw `<svg>` with `aria-label` for a hand-drawn figure, colors as `currentColor` or the classes `muted` / `accent` / `warn`; an italic line after it is its caption. Give it a `viewBox` but no `width` (a fixed width stops it shrinking, so the page scrolls sideways on a phone), and leave a blank line between `</svg>` and the caption (without it the caption stays raw text with visible asterisks). Put formulas in the caption, not in `<text>`.
 
-**Diagrams.** `doc.js` draws them with the ELK layout: aligned rows, straight right-angle arrows, rounded boxes, page colors.
-- Prefer `flowchart TD`. Use `LR` only for four or fewer boxes in a row.
+**Diagrams: pick the figure the subject calls for.** A flowchart is one kind of diagram, not the default. Before drawing, ask: what figure would the paper, textbook or standard docs on this topic show? If the field has a well-known figure, draw that one, in its usual shape. A reader who knows the topic must recognize it at a glance.
+
+| What you show | Figure | How |
+|---|---|---|
+| A neural network or model architecture (autoencoder, sparse autoencoder, MLP, transformer block, CNN, attention) | The field's standard figure: layers as columns or trapezoids whose height shows their size, left to right | `<svg>` |
+| Space, geometry, vectors, distributions, shapes of tensors or matrices, memory layout, anything about size or position | A drawing to scale or in proportion | `<svg>` |
+| Numbers over time or across items | A simple bar or line chart: axis, value labels, `accent` on the value that matters | `<svg>`, or a table when exact values matter |
+| How an amount splits (used vs wasted, time per stage) | One stacked bar, segments to scale and labeled | `<svg>` |
+| Events in order, a schedule | A horizontal line with labeled ticks | `<svg>`, or a numbered list |
+| Steps, a pipeline, a decision with branches | A flowchart | Mermaid `flowchart` |
+| Messages between parties over time (client, server, model) | A sequence diagram | Mermaid `sequenceDiagram` |
+| States and what moves between them | A state diagram | Mermaid `stateDiagram-v2` |
+
+Do not use Mermaid's `xychart-beta`, `sankey-beta` or `timeline`: in this kit the bars come out nearly invisible, the Sankey uses rainbow gradients, and the timeline is cut off on the right.
+
+Examples of the standard figure. Draw it so its shape carries the idea:
+- **Autoencoder:** wide input layer, layers narrowing to a small middle code (the bottleneck), then widening back to an output as wide as the input. The hourglass shape is the point.
+- **Sparse autoencoder (SAE):** the opposite: input, then a hidden layer much wider than the input with only a few units lit (use `accent` for the active ones, `muted` for the rest), then an output as wide as the input. Wide and mostly dark is the point.
+- **Attention:** query, key and value as matrices with their shapes, the score grid between tokens, then the weighted sum.
+
+Drawing an `<svg>` figure: build it from simple shapes (`rect`, `circle`, `line`, `path`, `polygon`) and short `<text>` labels. Keep it to one idea, about 600 units wide or less. Use `currentColor` with the `muted` / `accent` / `warn` classes for meaning, never fixed colors. Line up related parts on a grid, and draw arrows with a `marker` arrowhead. Check it in the screenshots below; fix overlaps and cut-off labels before you hand it over.
+
+Mermaid rules. `doc.js` lays out flowcharts, state, class and ER diagrams with ELK (aligned rows, straight right-angle arrows); the other kinds use Mermaid's own layout.
+- In a flowchart, prefer `TD`. Use `LR` only for four or fewer boxes in a row.
 - No `subgraph` groups: arrows cross the group titles. Put the grouping in the box label or the caption instead.
 - Ten boxes or fewer. Short labels (one to four words).
 - No `style`, `classDef`, `%%{init}%%`, or colors in the source.

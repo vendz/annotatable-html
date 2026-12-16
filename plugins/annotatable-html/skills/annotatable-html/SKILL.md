@@ -189,7 +189,7 @@ The key finding first, in two to four sentences. Define any label used below (fo
 - `> [!NOTE]` for an aside; `> [!WARNING]` for a risk.
 - Math: `\( inline \)`, `\[ display \]` or `$$ display $$`. Single dollar signs are plain text (prices are common).
 - Code fences with a language; they get a Copy button.
-- A ```` ```mermaid ```` fence for a diagram. An italic line right after it (`*What to notice.*`) is its caption.
+- A ```` ```mermaid ```` fence for a diagram. An italic line right after it (`*What to notice.*`) is its caption. Math in a label is typeset by KaTeX: write the whole label as ONE `$$…$$` group (Mermaid's match is greedy, so two groups in one label break), use `\begin{gathered}a \cr b\end{gathered}` for two lines (Mermaid strips the TeX `\\`), and put words in `\text{}`. Never leave raw `W_Q` or `x^2` in a label. A label that is only `"+"` reads as a Markdown list; use `"⊕"`.
 - `<details><summary>Full derivation</summary> … </details>` (blank lines around the Markdown inside) for long side detail.
 - A raw `<svg>` with `aria-label` for a hand-drawn figure, colors as `currentColor` or the classes `muted` / `accent` / `warn`; an italic line after it is its caption. Give it a `viewBox` but no `width` (a fixed width stops it shrinking, so the page scrolls sideways on a phone), and leave a blank line between `</svg>` and the caption (without it the caption stays raw text with visible asterisks). Put formulas in the caption, not in `<text>`.
 

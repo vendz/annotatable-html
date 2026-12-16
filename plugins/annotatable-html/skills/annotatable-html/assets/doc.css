@@ -154,6 +154,10 @@ pre .copy:hover { color: var(--ink); }
 .katex { font-size: 1.05em; }
 .katex-display { margin: 12px 0; text-align: left; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .katex-display > .katex { text-align: left; }
+/* Math inside a diagram label: centred in its box, no page margins. */
+.mermaid .katex-display { margin: 0; padding: 0; text-align: center; overflow: visible; }
+.mermaid .katex-display > .katex { text-align: center; }
+.mermaid .katex { font-size: 1em; }
 
 /* Hand-drawn SVG figures: use currentColor and these classes, never fixed colors. */
 figure > svg { display: block; margin: 0 auto; max-width: 100%; height: auto; color: var(--ink); }

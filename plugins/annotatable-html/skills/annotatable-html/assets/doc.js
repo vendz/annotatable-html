@@ -99,6 +99,8 @@
   // its size and scrolls sideways, so its labels stay readable.
   var fit = function () {
     main.querySelectorAll(".mermaid svg").forEach(function (svg) {
+      // Only the diagram itself. A drawing inside a label (KaTeX's square root) keeps its own size.
+      if (svg.parentElement.closest("svg")) return;
       svg.style.maxWidth = "none";
       var natural = svg.viewBox.baseVal && svg.viewBox.baseVal.width;
       var room = svg.parentElement.clientWidth;
@@ -117,6 +119,9 @@
       theme: "base",
       darkMode: dark,
       look: "classic",
+      // Math in a label ("$$W_Q$$") is drawn by KaTeX, like the math in the text.
+      // The layout loads KaTeX whenever the doc holds $$, diagram labels included.
+      forceLegacyMathML: true,
       fontFamily: v("--sans"),
       elk: { nodePlacementStrategy: "NETWORK_SIMPLEX", mergeEdges: false, considerModelOrder: "NODES_AND_EDGES" },
       flowchart: { useMaxWidth: false, curve: "linear", padding: 12, nodeSpacing: 28, rankSpacing: 40, htmlLabels: true },

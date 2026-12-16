@@ -294,7 +294,7 @@
   .plist{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain;padding:4px 0 40px;scrollbar-width:thin}
   /* Expanded panel: the whole window, threads in a centred column that stays readable. */
   .ui.pwide .panel{width:100%}
-  .ui.pwide.panel-open .top{opacity:0;pointer-events:none}
+  .ui.pwide.panel-open .top,.ui.cwide .top{opacity:0;pointer-events:none}
   .ui.pwide .plist>*,.ui.pwide .pnew{max-width:880px;margin-inline:auto}
   .pnew{padding:12px 18px 16px;box-shadow:inset 0 -1px 0 var(--line)}
   .tcard{--rowbg:var(--surface);position:relative;padding:14px 18px;cursor:pointer;overflow:hidden;transition:background-color .12s,opacity .2s var(--ease),max-height .26s var(--ease),padding .26s var(--ease)}
@@ -1132,6 +1132,7 @@
     for (const [k, el] of [...railEls]) if (!keep.has(k)) { show ? leave(el, railEls, k) : (el.remove(), railEls.delete(k)); }
     let focusEd = null; const fresh = [];
     const sheetId = wide && wide === focusId() ? wide : null;
+    ui.classList.toggle('cwide', !!sheetId && items.some(it => it.id === sheetId));   // hide the toolbar so it never covers the sheet's buttons
     items.forEach(it => {
       let el = railEls.get(it.id);
       if (!el) { el = makeCard('card', it.id); rail.appendChild(el); railEls.set(it.id, el); fresh.push(el); el.style.transition = 'none'; sizeWatch.observe(el); }

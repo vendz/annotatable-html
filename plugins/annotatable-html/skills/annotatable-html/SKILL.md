@@ -52,7 +52,7 @@ A doc is **content only**. Everything else (layout, styles, components, diagrams
 - **The helper** (`annotate-bridge.js`) runs **on demand**: `assets/bin/annotated-docs-open` starts it if needed (port 4318, root `~/annotated-docs`, logs to `~/Library/Logs/annotated-docs.log`), and it exits about 60 minutes after the last doc tab stops checking in (`ANNOT_IDLE_EXIT_MIN`; open pages check in every minute and again when the reader returns, because browsers pause timers in background tabs). No login service, no Terminal window, no port open while no doc is open. It refuses requests whose Host header is not `127.0.0.1` / `localhost` (blocks DNS rebinding).
 - **Opening docs:** the opener above, or the launcher `Open annotated docs (live).command` in the docs home, which runs the opener for the home page.
 
-1. **Write the doc** as `~/annotated-docs/<name>.md` in the format under "Writing a doc" below. Front matter needs at least `title:`; the home page lists only Markdown files that have it.
+1. **Write the doc** as `~/annotated-docs/<name>.md` in the format under "Writing a doc" below. Front matter needs at least `title:`; the home page lists only Markdown files that have it. Run the screenshot check and the cold read (`references/reader-first.md`) before step 4.
 2. **Comments file:** none needed. The helper writes `<name>-threads.js` on the first answer.
 3. **Project folder:** linked automatically from the session that wrote the doc (see "What the model knows"). Link by hand only when the doc is about a folder that session did not run in:
    ```bash
@@ -143,6 +143,7 @@ window.ANNOTATE_THREADS = {
 - **Dropping `--safe-mode`** from the bridge's `claude -p` calls → every answer reloads the full skill/MCP/hook set and takes minutes.
 - **Not linking a doc whose source files are on disk** → answers come from the doc's own text only, with no error. Treat linking as step 3 of doc creation.
 - **Editing `<name>.sessions.json` by hand** → don't; delete it if it's ever wrong.
+- **Giving a fixed control a higher layer than the expanded card** → it covers the card's buttons. The toolbar hides while a card or the panel is expanded; keep new fixed controls under that rule.
 - **Naming any local variable `CSS` inside `annotate.js`'s IIFE** → `selectorFor()` calls `CSS.escape()` expecting the global; a local `const CSS` silently shadows it and picking a block with an `id` throws. The stylesheet strings are named `UI_STYLE` / `pageStyle` for this reason.
 
 ## Notes / limits
@@ -158,6 +159,8 @@ Treat this skill as living: **learn from how the user works across sessions and 
 ## Writing a doc (the default for docs, reports, explainers, specs)
 
 Every reference doc uses one shared style, modeled on claude.ai docs: one centered 672px column, serif headings at regular weight, sans body text, white page (near-black in dark mode). Do not design a new look per doc.
+
+**Reader first.** Before you write any doc, read `references/reader-first.md`. It covers who the reader is, the assumptions that make docs hard to follow, and the cold read every doc gets before you hand it over.
 
 **A doc is one Markdown file:** `~/annotated-docs/<name>.md`, content only. The shared kit in this skill's `assets/` (`doc-layout.html`, `doc.css`, `doc.js`, and the comment engine) renders it on every page load, so never write HTML, CSS or scripts into a doc. Open it with the opener (below).
 
@@ -185,9 +188,9 @@ The key finding first, in two to four sentences. Define any label used below (fo
 **Building blocks.** Use only these:
 - Front matter: `title` (required), `date`, `sources`. They become the h1 and the chips under it.
 - `##` / `###` / `####` headings, paragraphs, lists, `---`. Four or more `##` sections get the section rail by themselves.
-- Tables. `---:` right-aligns a number column. A table with three or more text-heavy columns becomes wide by itself.
+- Tables. `---:` right-aligns a number column. A table with three or more text-heavy columns becomes wide by itself. Keep formulas out of table cells: a narrow cell wraps them mid-formula. Put each formula on its own line in a list instead.
 - `> [!NOTE]` for an aside; `> [!WARNING]` for a risk.
-- Math: `\( inline \)`, `\[ display \]` or `$$ display $$`. Single dollar signs are plain text (prices are common).
+- Math: `\( inline \)`, `\[ display \]` or `$$ display $$`. Single dollar signs are plain text (prices are common). Typeset every symbol, everywhere: text, tables, lists, questions, captions and diagram labels. A raw `x_t` or `W_Q` left as plain text reads as broken.
 - Code fences with a language; they get a Copy button.
 - A ```` ```mermaid ```` fence for a diagram. An italic line right after it (`*What to notice.*`) is its caption. Math in a label is typeset by KaTeX: write the whole label as ONE `$$…$$` group (Mermaid's match is greedy, so two groups in one label break), use `\begin{gathered}a \cr b\end{gathered}` for two lines (Mermaid strips the TeX `\\`), and put words in `\text{}`. Never leave raw `W_Q` or `x^2` in a label. A label that is only `"+"` reads as a Markdown list; use `"⊕"`.
 - `<details><summary>Full derivation</summary> … </details>` (blank lines around the Markdown inside) for long side detail.
@@ -213,7 +216,7 @@ Examples of the standard figure. Draw it so its shape carries the idea:
 - **Sparse autoencoder (SAE):** the opposite: input, then a hidden layer much wider than the input with only a few units lit (use `accent` for the active ones, `muted` for the rest), then an output as wide as the input. Wide and mostly dark is the point.
 - **Attention:** query, key and value as matrices with their shapes, the score grid between tokens, then the weighted sum.
 
-Drawing an `<svg>` figure: build it from simple shapes (`rect`, `circle`, `line`, `path`, `polygon`) and short `<text>` labels. Keep it to one idea, about 600 units wide or less. Use `currentColor` with the `muted` / `accent` / `warn` classes for meaning, never fixed colors. Line up related parts on a grid, and draw arrows with a `marker` arrowhead. Check it in the screenshots below; fix overlaps and cut-off labels before you hand it over.
+Drawing an `<svg>` figure: build it from simple shapes (`rect`, `circle`, `line`, `path`, `polygon`) and short `<text>` labels. Keep it to one idea, about 600 units wide or less. Draw the part that matters in `accent` and the rest in `muted`; label things directly instead of adding a legend or notes inside the drawing. Use `currentColor` with the `muted` / `accent` / `warn` classes for meaning, never fixed colors. Line up related parts on a grid, and draw arrows with a `marker` arrowhead. Check it in the screenshots below; fix overlaps and cut-off labels before you hand it over.
 
 Mermaid rules. `doc.js` lays out flowcharts, state, class and ER diagrams with ELK (aligned rows, straight right-angle arrows); the other kinds use Mermaid's own layout.
 - In a flowchart, prefer `TD`. Use `LR` only for four or fewer boxes in a row.

@@ -59,6 +59,7 @@
   const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const normWS = s => (s || '').replace(/\s+/g, ' ');
+  const TOUCH = () => matchMedia('(pointer: coarse)').matches;
 
   let threads = readLS(KEY, {});
   const deletedIds = new Set(readLS(DELKEY, []));
@@ -75,7 +76,8 @@
     const local = (threads[id] && threads[id].messages) || [];
     const fileMsgs = (A.messages || []).map((m, i) => (local[i] && local[i].role === m.role && local[i].text === m.text && local[i].at) ? Object.assign({}, m, { at: local[i].at }) : Object.assign({}, m));
     const t = threads[id];
-    if (!t) { threads[id] = { type: A.anchor && A.anchor.type, anchor: A.anchor, label: A.label, messages: fileMsgs }; return; }
+    if (!t) { threads[id] = { type: A.anchor && A.anchor.type, anchor: A.anchor, label: A.label, messages: fileMsgs }; if (A.figs) threads[id].figs = A.figs; return; }
+    if (A.figs && !t.figs) t.figs = A.figs;
     let lastC = -1; local.forEach((m, i) => { if (m.role === 'claude') lastC = i; });
     const keep = [];
     for (let i = lastC + 1; i < local.length; i++) {
@@ -98,18 +100,30 @@
   const EASE = 'cubic-bezier(.165,.84,.44,1)';
   const pageStyle = document.createElement('style');
   pageStyle.textContent = `
-  mark.az-hl{all:unset;display:inline!important;background:rgba(251,179,21,.22)!important;color:inherit!important;font:inherit!important;padding:0!important;margin:0!important;
-    border-radius:0!important;box-shadow:none!important;cursor:pointer;transition:background-color .2s ${EASE},box-shadow .2s ${EASE}!important}
-  mark.az-hl.az-on{background:rgba(251,179,21,.45)!important;box-shadow:inset 0 -2px 0 var(--az-edge,#e49c06)!important}
+  mark.az-hl{all:unset;display:inline!important;background:transparent!important;color:inherit!important;font:inherit!important;padding:0!important;margin:0!important;
+    border-radius:0!important;box-shadow:inset 0 -2px 0 rgba(228,156,6,.6)!important;cursor:pointer;transition:background-color .2s ${EASE},box-shadow .2s ${EASE}!important}
+  mark.az-hl.az-on{background:rgba(251,179,21,.2)!important;box-shadow:inset 0 -2px 0 var(--az-edge,#e49c06)!important}
+  .katex mark.az-hl,.katex mark.az-hl.az-on{background:transparent!important;box-shadow:none!important}
+  .katex:has(mark.az-hl:not(.az-gone)){box-shadow:inset 0 -2px 0 rgba(228,156,6,.6);cursor:pointer}
+  .katex:has(mark.az-hl.az-on){background:none;box-shadow:inset 0 -2px 0 var(--az-edge,#e49c06),inset 0 -1.2em 0 rgba(251,179,21,.2)}
+  @media (min-width:701px){html.az-panel{--avail:calc(100vw - 320px)}}
+  html.az-pad{--avail:calc(100vw - var(--az-pad,0px))}
+  html.az-rail{--avail:calc(100vw - 2 * var(--az-railw,340px))}
   mark.az-hl.az-gone{background:transparent!important;box-shadow:none!important;cursor:text}
   az-box{all:unset;position:absolute!important;display:block!important;box-sizing:border-box!important;pointer-events:none!important;border-radius:5px!important;
-    background:rgba(251,179,21,.18)!important;box-shadow:inset 0 0 0 1px var(--az-edge,#e49c06)!important;z-index:5!important;transition:opacity .2s,background-color .2s ${EASE}!important}
-  az-box.az-on{background:rgba(251,179,21,.26)!important;box-shadow:inset 0 0 0 2px var(--az-edge,#e49c06)!important}
+    background:transparent!important;box-shadow:inset 2px 0 0 rgba(228,156,6,.75)!important;z-index:5!important;transition:opacity .2s,background-color .2s ${EASE},box-shadow .2s ${EASE}!important}
+  az-box.az-on{background:rgba(251,179,21,.14)!important;box-shadow:inset 3px 0 0 var(--az-edge,#e49c06),inset 0 0 0 1px rgba(228,156,6,.45)!important}
   az-box.az-gone{opacity:0!important}
   html.az-mode-region,html.az-mode-region *{cursor:crosshair!important;user-select:none!important;-webkit-user-select:none!important}
   html.az-pad{padding-right:var(--az-pad,0px)!important}
   html.az-panel{padding-right:320px!important}
-  @media (max-width:700px){html.az-panel{padding-right:0!important}}`;
+  @media (max-width:700px){html.az-panel{padding-right:0!important}}
+  @media print{az-box,az-annotate{display:none!important}
+    mark.az-hl,mark.az-hl.az-on{background:transparent!important;box-shadow:none!important}
+    .katex:has(mark.az-hl),.katex:has(mark.az-hl.az-on){background:none!important;box-shadow:none!important}
+    html.az-pad,html.az-panel{padding-right:0!important}}`;
+  // round 14: paper never shows a comment's frame or highlight. The rule sits in this sheet, after the screen rules
+  // it beats (they are !important too), so a printed page that was never switched to print media first stays clean.
   document.head.appendChild(pageStyle);
 
   /* ======================= shadow-root UI ======================= */
@@ -141,8 +155,11 @@
   .av.you{background:var(--you)} .av.claude{background:var(--claude)} .av svg{width:12px;height:12px}
   .av.codex{background:var(--t1);color:var(--surface)}
 
-  .top{position:fixed;top:16px;right:16px;display:flex;align-items:center;gap:2px;height:36px;padding:4px;border-radius:12px;
-    background:var(--surface);box-shadow:inset 0 0 0 1px var(--ring),var(--sh-sm);z-index:40;transition:right .3s var(--ease)}
+  .top{position:fixed;top:var(--az-top,16px);right:var(--az-right,16px);display:flex;align-items:center;gap:2px;height:36px;padding:4px;border-radius:12px;
+    background:var(--surface);box-shadow:inset 0 0 0 1px var(--ring),var(--sh-sm);z-index:40;transition:right .3s var(--ease),transform .25s var(--ease),opacity .2s}
+  @media (max-width:719px){.top{top:auto;bottom:var(--az-bottom,12px)} .ui.tucked:not(.panel-open) .top{transform:translateY(90px);opacity:0;pointer-events:none}
+    .ui.sync .top{transition:right .3s var(--ease),transform .25s ease,opacity 0s linear 0s} .ui.sync.tucked:not(.panel-open) .top{transform:translateY(var(--az-tuck,90px));transition:right .3s var(--ease),transform .25s ease,opacity 0s linear .25s}}
+  @media (pointer:coarse){.top{height:48px;padding:4px} .tool,.ib{height:40px;min-width:40px} .menu button{min-height:44px} .menu kbd{display:none}}
   .ui.panel-open .top{right:336px}
   .tool{all:unset;box-sizing:border-box;height:28px;min-width:28px;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:4px;border-radius:8px;
     color:var(--t2);cursor:pointer;font:500 13px/1 ${SANS};transition:background-color 60ms,color 60ms,transform .45s var(--spring)}
@@ -169,6 +186,8 @@
 
   .selbar{position:fixed;display:none;height:36px;padding:4px;border-radius:12px;background:var(--popover);z-index:45;box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop)}
   .selbar.show{display:flex;animation:rise .14s var(--ease)}
+  .selbar.inbar{width:100vw;border-radius:0;box-shadow:inset 0 1px 0 var(--ring);justify-content:center;align-items:center;padding:6px 8px;background:var(--popover)}
+  .selbar.inbar .tool{height:44px;font-size:15px;padding:0 18px}
   @keyframes rise{from{opacity:0;transform:translateY(4px)}}
   .selbar .tool{color:var(--t1);padding:0 10px 0 8px;gap:6px;font-size:14px;font-weight:450}
 
@@ -179,13 +198,15 @@
   .card.lifted{box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop);z-index:4}
   .card.enter{opacity:0;translate:0 4px} .card.leave{opacity:0;translate:12px 0;pointer-events:none}
   .card.pinned{transition:translate .2s var(--ease),opacity .2s,box-shadow .2s}
-  .card .inner{padding:16px} .card .msgwrap{position:relative}
+  .card .inner:not(.katex .inner){padding:16px} .card .msgwrap{position:relative}
   .scroll{max-height:min(456px,calc(55vh + 16px));overflow-y:auto;overscroll-behavior:contain;margin:-6px -8px -8px;padding:6px 8px 8px;scrollbar-width:thin;scrollbar-color:var(--ghost-2) transparent}
   .card:not(.on):not(.lifted) .scroll{max-height:140px;overflow:hidden}
+  .card.overflowing .scroll{-webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent)}
   .card.clipped:not(.on):not(.lifted) .scroll{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
   .tcard .scroll{max-height:none;overflow:visible;margin:0;padding:0}
   .seemore{all:unset;position:absolute;left:50%;transform:translateX(-50%);bottom:4px;z-index:1;display:none;align-items:center;gap:4px;height:24px;padding:0 10px;border-radius:12px;
     background:var(--popover);box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop);font:500 12px/1 ${SANS};color:var(--t1);cursor:pointer}
+  .mglue{white-space:nowrap}
   .seemore svg{width:12px;height:12px} .card.overflowing .seemore{display:flex}
   /* expand: the focused card becomes a wide sheet fixed to the window, so long answers and tables have room */
   /* Resolve and Expand sit pinned at the card's top right, so they never scroll away with a long answer */
@@ -203,17 +224,22 @@
   .card.sheet .shead{display:block;flex:none;height:24px;margin:-2px 72px 12px 0;padding-left:12px;border-left:2px solid var(--ghost-2);color:var(--t2);
     font-size:12px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .card.sheet .ctl{box-shadow:none} .card.sheet .msg:first-child>.who,.card.sheet .msg:first-child>.note,.card.sheet .ed{padding-right:0}
-  .card.sheet .inner{display:flex;flex-direction:column;max-height:calc(100vh - 88px);padding:20px}
+  .card.sheet .inner:not(.katex .inner){display:flex;flex-direction:column;max-height:calc(100vh - 88px);padding:20px}
   .card.sheet .msgwrap{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
   .card.sheet .scroll{max-height:none;flex:0 1 auto;min-height:0;overscroll-behavior:contain}
   .card.sheet .slot{flex:none} .card.sheet .ctl{top:16px;right:16px}
   /* Expanded card: fills the window (16px margin, page dimmed behind) for focused back-and-forth.
      Messages fill the height with the reply box at the bottom, in a centred readable column. */
   .card.sheet{top:16px!important;bottom:16px;left:16px;right:16px;width:auto;box-shadow:inset 0 0 0 1px var(--ring),var(--sh-pop),0 0 0 100vmax rgba(0,0,0,.32)}
-  .card.sheet .inner{height:100%;max-height:none;padding:24px}
-  .card.sheet .inner>*{width:100%;max-width:880px;margin-inline:auto}
-  .card.sheet .shead{width:min(880px,100% - 144px);margin:-2px auto 12px}
-  .card.sheet .msgwrap{flex:1 1 auto} .card.sheet .scroll{flex:1 1 auto}
+  .card.sheet .inner:not(.katex .inner){height:100%;max-height:none;padding:24px}
+  /* round 11: an expanded thread reads like a page: a 680px column (about 70 letters a line) in 16px text */
+  .card.sheet .inner:not(.katex .inner)>*{width:100%;max-width:680px;margin-inline:auto}
+  .card.sheet .shead{width:min(680px,100% - 144px);margin:-2px auto 12px}
+  .card.sheet .body{font-size:16px;line-height:1.6} .card.sheet .ed{font-size:16px}
+  /* round 12: the sheet fits its thread (up to the window's height), and the reply box sits right under the last
+     message, not pinned at the bottom of an empty sheet */
+  .card.sheet{bottom:auto;max-height:calc(100vh - 32px)} .card.sheet .inner:not(.katex .inner){height:auto;max-height:calc(100vh - 32px)}
+  .card.sheet .msgwrap{flex:0 1 auto} .card.sheet .scroll{flex:0 1 auto}
   .card.sheet .body .fig svg,.ui.pwide .body .fig svg{max-width:640px;max-height:60vh;margin:0 auto}
   .card.sheet .ed,.ui.pwide .tcard .ed,.ui.pwide .pnew .ed{max-height:min(40vh,420px)}
   .card.sheet .body table,.ui.pwide .tcard .body table{font-size:13px}
@@ -228,7 +254,7 @@
   .acts{position:absolute;right:-4px;top:0;bottom:0;display:flex;align-items:center;padding-left:32px;opacity:0;pointer-events:none;
     background:linear-gradient(to right,transparent,var(--rowbg,var(--surface)) 30%);transition:opacity 60ms var(--snap)}
   .msg:hover .acts,.acts:focus-within{opacity:1;pointer-events:auto;transition:opacity .12s var(--snap)}
-  .body{min-width:0;overflow-wrap:anywhere}
+  .body{min-width:0;overflow-wrap:anywhere} .body .katex,.body .katex *{overflow-wrap:normal;word-break:normal}
   .body p{margin:0 0 8px} .body p:last-child{margin-bottom:0}
   .body ul,.body ol{margin:4px 0 8px;padding-left:18px} .body li{margin:2px 0}
   .body h4{font-size:14px;font-weight:600;margin:10px 0 4px} .body strong{font-weight:600}
@@ -245,6 +271,8 @@
   .body .katex-display{margin:6px 0;overflow-x:auto;overflow-y:hidden}
   .body .fig{margin:8px 0;padding:8px;border-radius:10px;background:var(--tint);cursor:zoom-in;color:var(--t1)}
   .body .fig svg{display:block;width:100%;height:auto;max-height:420px;fill:currentColor;font-family:${SANS};font-size:12px;overflow:visible}
+  .body .fig.fig-scroll{overflow-x:auto;overscroll-behavior-x:contain}
+  .body .fig .fig-more{margin:6px 0 0;font:500 12.5px/1.3 ${SANS};color:var(--t2);text-align:center}
   .body .fig.drawing,.body .fig .drawing{cursor:default;color:var(--t3);font-size:12px;text-align:center;padding:14px 0}
   .fig .muted,.lightbox .muted{color:var(--t3)} .fig .accent,.lightbox .accent{color:var(--accent)} .fig .warn,.lightbox .warn{color:var(--danger)}
   .lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
@@ -295,14 +323,18 @@
   /* Expanded panel: the whole window, threads in a centred column that stays readable. */
   .ui.pwide .panel{width:100%}
   .ui.pwide.panel-open .top,.ui.cwide .top{opacity:0;pointer-events:none}
-  .ui.pwide .plist>*,.ui.pwide .pnew{max-width:880px;margin-inline:auto}
+  /* round 12: the expanded panel reads like the expanded thread: a 680px text column (the card's 18px sides
+     around it) in 16px text, at every width (1024 and 768 too) */
+  .ui.pwide .plist>*,.ui.pwide .pnew{max-width:716px;margin-inline:auto}
+  .ui.pwide .tcard .body{font-size:16px;line-height:1.6} .ui.pwide .tcard .ed,.ui.pwide .pnew .ed{font-size:16px}
   .pnew{padding:12px 18px 16px;box-shadow:inset 0 -1px 0 var(--line)}
   .tcard{--rowbg:var(--surface);position:relative;padding:14px 18px;cursor:pointer;overflow:hidden;transition:background-color .12s,opacity .2s var(--ease),max-height .26s var(--ease),padding .26s var(--ease)}
   .tcard:hover,.tcard.on{background:var(--tint);--rowbg:color-mix(in srgb,var(--surface),var(--t1) 3%)}
   .tcard.enter{opacity:0} .tcard.leave{opacity:0;max-height:0!important;padding-top:0;padding-bottom:0;pointer-events:none}
   .quote{border-left:2px solid var(--ghost-2);padding-left:12px;margin-bottom:12px;color:var(--t2);font-size:12px;line-height:17px;
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .quote .kind{color:var(--t3);text-transform:uppercase;letter-spacing:.04em;font-size:10.5px;margin-right:4px}
+  .quote .kind{color:var(--t3);font-size:12px;margin-right:4px}
+  .quote .qm{font-style:italic;white-space:nowrap} .quote sub,.quote sup{font-size:0.78em;line-height:0} .quote .qf{font-style:normal}
   .shot{display:block;max-width:100%;max-height:120px;border-radius:6px;margin:0 0 12px;box-shadow:0 0 0 1px var(--line)}
   .rtag{margin-top:10px;font-size:12px;color:var(--t3);display:flex;align-items:center;gap:6px} .rtag svg{width:14px;height:14px}
   .rtag[hidden],.pnew[hidden],.empty[hidden]{display:none}
@@ -321,7 +353,13 @@
   .toast button:hover{background:var(--ghost)} .toast button:empty{display:none}
   .pastebox{position:fixed;top:15%;left:10%;width:80%;height:60%;z-index:80;background:var(--surface);color:var(--t1);border:0;border-radius:14px;padding:14px;
     font:12px/1.5 ${MONO};box-shadow:0 0 0 1px var(--accent),var(--sh-pop)}
-  @media (max-width:700px){.panel,.ui.pwide .panel{width:100%} .ui.panel-open .top,.ui.pwide.panel-open .top{right:16px;opacity:0;pointer-events:none} #pwide{display:none}}
+  .tcard.flash{animation:cflash .9s var(--ease) 1} @keyframes cflash{0%{box-shadow:inset 0 0 0 2px var(--accent)}100%{box-shadow:inset 0 0 0 2px transparent}}
+  @media (max-width:700px){.ui.composing .panel{height:auto;max-height:min(62vh,560px)} .ui.composing .plist{flex:0 1 auto;padding-bottom:8px}}
+  @media (max-width:719px){.top{height:44px;padding:0;gap:0;border-radius:10px} .top .tool,.top .ib{height:44px;min-width:44px;border-radius:10px} .top .sep{height:22px}}
+  @media (max-width:700px){.panel,.ui.pwide .panel{width:100%;top:auto;height:min(62vh,560px);border-radius:16px 16px 0 0;box-shadow:inset 0 1px 0 var(--line),0 -8px 28px rgba(0,0,0,.28)} .ui.panel-open .top,.ui.pwide.panel-open .top{right:16px;opacity:0;pointer-events:none} #pwide{display:none}}
+  .ui.az-doc{--surface:var(--az-surface);--popover:var(--az-surface);--line:var(--az-line);--ring:var(--az-line);--t1:var(--az-ink);--t2:var(--az-ink2);--t3:var(--az-muted)}
+  .ui.az-doc .ph h3{font:400 18px/24px var(--az-serif,Georgia,serif)}
+  .ui.az-doc .card,.ui.az-doc .menu{border-radius:14px}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}`;
 
   const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
@@ -386,6 +424,8 @@
       dark = bg != null ? bg < 0.5 : (lum(getComputedStyle(document.body).color) ?? 0) > 0.6;
     }
     ui.dataset.theme = dark ? 'dark' : 'light';
+    // a docs page that names its own surface and ink (--az-surface …) gets cards in the doc's own look
+    ui.classList.toggle('az-doc', !!getComputedStyle(HTML).getPropertyValue('--az-surface').trim());
     HTML.style.setProperty('--az-edge', dark ? '#fbb315' : '#bf8004');
   }
   applyTheme();
@@ -440,7 +480,7 @@
   const katexReady = () => loadLib('katex', () => !!(window.katex && window.katex.renderToString), KATEX + 'katex.min.js', [[KATEX + 'katex.min.css', true]]);
   const hljsReady = () => loadLib('hljs', () => !!(window.hljs && window.hljs.highlightElement), HLJS + 'highlight.min.js', []);
   function renderTex(tex, display, raw) {
-    if (katexReady()) { try { return window.katex.renderToString(tex, { displayMode: display, throwOnError: false, output: 'htmlAndMathml' }); } catch (e) {} }
+    if (katexReady()) { try { return window.katex.renderToString(window.DocTexWords ? window.DocTexWords(tex) : tex, { displayMode: display, throwOnError: false, output: 'htmlAndMathml' }); } catch (e) {} }
     return '<span class="tex' + (display ? ' disp' : '') + '">' + esc(raw) + '</span>';
   }
   function stashMath(text, maths) {
@@ -511,14 +551,44 @@
       });
     });
   }
+  // A drawing in a narrow card is never cut (round 8: a drawing that scrolled hid the part the answer pointed at).
+  // It fits the card's width whole. When that puts a label under 12px, the card says so and a tap shows it larger,
+  // at a width where every label is 12px or more.
+  const figMinFont = svg => { const sizes = [...svg.querySelectorAll('text')].map(t => parseFloat(t.getAttribute('font-size') || getComputedStyle(t).fontSize) || 12); return sizes.length ? Math.min(...sizes) : 0; };
+  function floorFigText(scope) {
+    scope.querySelectorAll('.fig > svg').forEach(svg => {
+      const vb = svg.viewBox && svg.viewBox.baseVal, fig = svg.parentElement;
+      svg.style.width = ''; svg.style.maxWidth = ''; svg.style.maxHeight = ''; fig.classList.remove('fig-scroll');
+      const shown = svg.getBoundingClientRect().width;
+      if (!vb || !vb.width || !shown) return;
+      const min = figMinFont(svg); if (!min) return;
+      // round 9: only when the larger view really is larger (a phone's dialog was 326px against a 338px drawing)
+      const large = Math.max(Math.ceil(vb.width * 12 / min), lbRoom(vb.width));
+      const small = min * shown / vb.width < 11.9 && large > shown + 8;
+      fig.classList.toggle('fig-small', small);
+      fig.toggleAttribute('data-nolarge', !small);
+      let more = fig.querySelector(':scope > .fig-more');
+      if (small && !more) { more = document.createElement('p'); more.className = 'fig-more'; more.textContent = 'Tap the drawing to see it larger'; fig.appendChild(more); }
+      if (!small && more) more.remove();
+    });
+  }
+  // the drawing's width in the larger view: about twice its size in a dialog on a wide screen; on a phone the
+  // dialog takes the whole width with a thin edge
+  const lbRoom = w => innerWidth < 720 ? innerWidth - 24 : Math.min(innerWidth * 0.96, Math.round(w * 2 + 48)) - 48;
   // Click a drawing to see it large.
   function openFigure(fig) {
-    const svg = fig.querySelector('svg'); if (!svg) return;
+    const svg = fig.querySelector('svg'); if (!svg || fig.hasAttribute('data-nolarge')) return;
     const lb = document.createElement('div'); lb.className = 'lightbox'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-label', 'Drawing, enlarged');
     const inner = document.createElement('div'); inner.className = 'lb-in'; inner.appendChild(svg.cloneNode(true));
-    // About twice the drawn size: larger, and the labels grow past reading size.
-    const vb = svg.viewBox && svg.viewBox.baseVal;
-    if (vb && vb.width) inner.style.width = `min(92vw, ${Math.round(vb.width * 2 + 48)}px)`;
+    // About twice the drawn size, and never so small that a label drops under 12px: past the screen's width the
+    // enlarged drawing scrolls sideways inside the dialog
+    const vb = svg.viewBox && svg.viewBox.baseVal, min = figMinFont(svg) || 12;
+    if (vb && vb.width) {
+      const need = Math.ceil(vb.width * 12 / min);
+      if (innerWidth < 720) { inner.style.width = '100vw'; inner.style.padding = '12px'; inner.style.borderRadius = '0'; }
+      else inner.style.width = `min(96vw, ${Math.max(Math.round(vb.width * 2 + 48), need + 48)}px)`;
+      const sv = inner.querySelector('svg'); sv.style.minWidth = need + 'px'; sv.style.maxHeight = 'none'; inner.style.overflow = 'auto';
+    }
     lb.appendChild(inner);
     const close = () => { lb.remove(); document.removeEventListener('keydown', onKey, true); };
     const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -527,7 +597,7 @@
   }
   root.addEventListener('click', e => {
     const fig = e.target.closest && e.target.closest('.body .fig');
-    if (fig && fig.querySelector('svg')) { e.stopPropagation(); openFigure(fig); }
+    if (fig && fig.querySelector('svg') && !fig.hasAttribute('data-nolarge')) { e.stopPropagation(); openFigure(fig); }
   });
   function md(src) {
     const maths = [], out = [];
@@ -567,7 +637,9 @@
     }
     if (fence !== null) html += codeBlock(false);
     flush(); closeLists();
-    return html.replace(/\u0001(\d+)\u0001/g, (_, i) => maths[i]);
+    // round 9: punctuation right after inline math stays on its line ("θ = 0" then ", so" read as a stray comma)
+    return html.replace(/\u0001(\d+)\u0001([,.;:!?)\]]+)/g, (m, i, p) => /katex-display|class="tex disp/.test(maths[i]) ? m : '<span class="mglue">\u0001' + i + '\u0001' + p + '</span>')
+      .replace(/\u0001(\d+)\u0001/g, (_, i) => maths[i]);
   }
   function highlightIn(el) {
     const blocks = el.querySelectorAll('pre code:not(.hljs)');
@@ -577,7 +649,7 @@
 
   /* ===================== text anchoring ===================== */
   function textIndex() {
-    const w = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentNode && n.parentNode.closest && n.parentNode.closest('az-annotate,script,style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    const w = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentNode && n.parentNode.closest && n.parentNode.closest('az-annotate,script,style,.t-ui,.z-mm-paper') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     let full = '', segs = [], n;
     while ((n = w.nextNode())) { if (!n.nodeValue) continue; segs.push({ node: n, start: full.length, end: full.length + n.nodeValue.length }); full += n.nodeValue; }
     return { full, segs };
@@ -767,6 +839,16 @@
       });
       root.querySelectorAll('.mermaid').forEach(m => { const src = m.getAttribute('data-src'); if (src) m.replaceWith(Object.assign(document.createElement('pre'), { textContent: 'Diagram (Mermaid source):\n' + src })); });
       root.querySelectorAll('svg[aria-label]').forEach(s => s.replaceWith(document.createTextNode('[Figure: ' + s.getAttribute('aria-label') + '] ')));
+      // An interactive figure: its source and the reader's current settings (figure.js), not its controls' text.
+      const xps = root.matches && root.matches('figure.xp[data-fig]') ? [root] : [...root.querySelectorAll('figure.xp[data-fig]')];
+      xps.forEach(f => {
+        const d = window.FIGS && window.FIGS.describe(f.getAttribute('data-fig'));
+        if (!d) return;
+        const pre = Object.assign(document.createElement('pre'), { textContent: d });
+        if (f === root) { root.innerHTML = ''; root.appendChild(pre); } else f.replaceWith(pre);
+      });
+      // The tutor's own controls are not part of the doc.
+      root.querySelectorAll('.t-ui, template').forEach(e => e.remove());
     }
     const segs = [];
     const BLOCKS = /^(p|div|li|tr|h[1-6]|blockquote|figure|figcaption|table|thead|tbody|ul|ol|dl|dt|dd|aside|details|summary|section|header|main)$/;
@@ -845,6 +927,9 @@
       const head = inner.tagName === 'TR' ? inner.closest('table') && inner.closest('table').querySelector('tr') : null;
       passage = (head && head !== inner ? cleanText(head) + '\n' : '') + cleanText(inner);
     }
+    // Words inside an interactive figure: the passage is the figure itself (its source and the reader's settings).
+    const xf = node.closest && node.closest('figure.xp[data-fig]');
+    if (xf) passage = cleanText(xf);
     if (normWS(passage).trim() === normWS(selected).trim()) passage = '';   // the whole block was selected
     return { section: sectionPath(node), selected, passage, before: top ? neighbours(top, -1, 1500) : '', after: top ? neighbours(top, 1, 1500) : '' };
   }
@@ -894,13 +979,17 @@
     if (container) { const c = container.getBoundingClientRect(); ox = c.left + container.clientLeft - container.scrollLeft; oy = c.top + container.clientTop - container.scrollTop; }
     else if (getComputedStyle(document.body).position === 'static') { ox = -scrollX; oy = -scrollY; }
     else { const c = document.body.getBoundingClientRect(); ox = c.left + document.body.clientLeft; oy = c.top + document.body.clientTop; }
-    Object.assign(b.style, { left: (rect.left - ox) + 'px', top: (rect.top - oy) + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+    // An outline on the page itself never reaches past the window's right edge (that made phones scroll sideways).
+    const w = container ? rect.width : Math.max(4, Math.min(rect.width, HTML.clientWidth - 1 - rect.left));
+    Object.assign(b.style, { left: (rect.left - ox) + 'px', top: (rect.top - oy) + 'px', width: w + 'px', height: rect.height + 'px' });
   }
   function placeAnchorBox(b, anchor, target) {
     if (target) {
       if (!target.isConnected) return false;
-      const r = target.getBoundingClientRect(), p = 3;
-      placeBox(b, { left: r.left - p, top: r.top - p, width: r.width + p * 2, height: r.height + p * 2 }, scrollerOf(target));
+      const r = target.getBoundingClientRect(), p = 3, sc = scrollerOf(target);
+      // an outline on the page stays inside the window, with a margin, even round a full-width block
+      const L = sc ? r.left - p : Math.max(6, r.left - p), R = sc ? r.right + p : Math.min(HTML.clientWidth - 6, r.right + p);
+      placeBox(b, { left: L, top: r.top - p, width: R - L, height: r.height + p * 2 }, sc);
       return true;
     }
     const sc = anchor.scroll && scrollers()[anchor.scroll.i];
@@ -919,6 +1008,9 @@
       const t = threads[id]; if (t.type !== 'region' && t.type !== 'element') continue;
       let tg = null;
       if (t.type === 'element') { tg = targets[id]; if (!tg || !tg.isConnected) { tg = targets[id] = elFromAnchor(t.anchor || {}); const was = drifted.has(id); if (tg && textDrifted(tg, t.anchor || {})) drifted.add(id); else drifted.delete(id); if (was !== drifted.has(id)) { const c = railEls.get(id), p = panelEls.get(id); if (c) c._h = null; if (p) p._h = null; } } if (!tg) continue; }
+      // The page folded this block away (a zoom doc's closed layer, a plain doc's outline): no box and no card
+      // until it opens again; the thread stays in the Comments panel. A box is kept while it is the one in focus.
+      if (active !== id && foldedAway(t.anchor || {}, tg)) continue;
       const b = boxes[id] || (boxes[id] = Object.assign(document.createElement('az-box'), {}));
       b.dataset.tid = id;
       if (placeAnchorBox(b, t.anchor || {}, tg)) live.add(id);
@@ -927,11 +1019,18 @@
     if (draft && draft.box) placeAnchorBox(draft.box, draft.anchor, draft.target);
     applyMarkState();
   }
+  function foldedAway(a, tg) {
+    if (tg) return !tg.getClientRects().length;
+    // A box saved before boxes were pinned to blocks has only page fractions, which mean nothing in an outline.
+    if (a.type === 'region' && !(a.els && a.els.length) && HTML.classList.contains('z-outline')) return true;
+    if (a.type === 'region' && a.els && a.els.length) { const els = a.els.map(regionEl).filter(Boolean); return els.length > 0 && els.every(e => !e.getClientRects().length); }
+    return false;
+  }
   function anchorBox(id) {
     let rs = [];
     if (boxes[id]) rs = [boxes[id].getBoundingClientRect()];
     else content.querySelectorAll('mark.az-hl[data-tid="' + id + '"]').forEach(m => { const q = m.getClientRects(); for (const r of q) rs.push(r); });
-    if (!rs.length) { const t = threads[id]; if (t && t.type === 'region' && t.anchor) rs = [regionRect(t.anchor)]; }
+    if (!rs.length) { const t = threads[id]; if (t && t.type === 'region' && t.anchor && !foldedAway(t.anchor, null)) rs = [regionRect(t.anchor)]; }
     if (!rs.length) return null;
     return { top: Math.min(...rs.map(r => r.top)) + scrollY, bottom: Math.max(...rs.map(r => r.top + r.height)) + scrollY };
   }
@@ -949,16 +1048,26 @@
 
   /* ===================== layout: margin cards at the right edge ===================== */
   const CARD_W = 284, EDGE = 24, GAP = 32, PIN = 64;
-  let railFits = false;
+  let railFits = false, padFor = null, railX = null;
+  const hasCards = () => !!draft || Object.keys(threads).some(id => !threads[id].resolved);
   const panelOpen = () => ui.classList.contains('panel-open');
   // How far the page is pushed to make room for the cards depends only on the window, never on
   // how many comments exist, so adding the first comment moves nothing.
   function measureRoom() {
-    HTML.classList.remove('az-pad'); HTML.style.removeProperty('--az-pad');
-    const W = HTML.clientWidth, cardX = W - CARD_W - EDGE;
+    HTML.classList.remove('az-pad', 'az-rail'); HTML.style.removeProperty('--az-pad');
+    const W = HTML.clientWidth, cardX = W - CARD_W - EDGE; railX = null;
     if (W < 1000) { railFits = false; return; }
     let cr = content.getBoundingClientRect();
-    if (cr.right + GAP <= cardX) { railFits = true; return; }
+    padFor = hasCards();
+    // a wide block (a wide table) narrows to the column's free width while cards show, so no card covers it
+    // round 12: on a very wide screen the cards sit 48px right of the column, not at the window's edge (at 2560 they
+    // were 600px from the sentence they are about)
+    if (cr.right + GAP <= cardX) { railFits = true; const wideR = Math.max(cr.right, ...[...content.querySelectorAll('table, figure, .mermaid, pre, .katex-display')].map(e => e.getBoundingClientRect().right).filter(r => isFinite(r) && r > 0)); railX = Math.min(cardX, Math.round(wideR + 48)); HTML.classList.toggle('az-rail', !!padFor); HTML.style.setProperty('--az-railw', (W - railX + GAP) + 'px'); return; }
+    HTML.classList.remove('az-rail');
+    // A centred column would have to move off centre to make room: the comments go in the side panel instead.
+    // It is judged on the text column (the widest of the first paragraphs), not the page area, which may hold a side rail.
+    const col = [...content.querySelectorAll('p')].slice(0, 12).map(p => p.getBoundingClientRect()).filter(r => r.width > 200).sort((a, b) => b.width - a.width)[0] || cr;
+    if (Math.abs(col.left - (W - col.right)) < 40 && col.left > 40) { railFits = false; return; }
     const push = p => { HTML.style.setProperty('--az-pad', p + 'px'); HTML.classList.add('az-pad'); return content.getBoundingClientRect(); };
     // Try the smallest push first: a fluid page moves its right edge by the whole push, so this fits it.
     // A centred column moves by only half, so it falls through to twice the amount (same as before).
@@ -967,8 +1076,10 @@
     cr = push(p);
     if (cr.right + GAP > cardX + 1) { p = Math.ceil(2 * over); cr = push(p); }
     if (cr.right + GAP > cardX + 1) { p = W - cardX + GAP; cr = push(p); }   // a fluid page: reserve the whole column
-    railFits = cr.right + GAP <= cardX + 1 && W - p >= 560;
-    if (!railFits) { HTML.classList.remove('az-pad'); HTML.style.removeProperty('--az-pad'); }
+    // the cards may push the page only while the column keeps a real left gutter; below that the
+    // comments live in the panel and the marks in the text, and the column stays centred
+    railFits = cr.right + GAP <= cardX + 1 && W - p >= 560 && cr.left >= 96;
+    if (!railFits || !padFor) { HTML.classList.remove('az-pad'); HTML.style.removeProperty('--az-pad'); }
   }
   const railEls = new Map(), panelEls = new Map();
   let stack = [];
@@ -979,7 +1090,19 @@
   const focusId = () => draft ? DRAFT : active;
   function setWide(on) { wide = on ? focusId() : null; renderRail(); }
   function setPanelWide(on) {
+    // round 13: the thread the reader is reading stays where it was on the screen through Expand and Collapse (the
+    // open thread if it shows, else the first one in view): the panel's width change reflows every card above it
+    const pl = $('plist'), lt = () => pl.getBoundingClientRect().top;
+    let pin = null, off = 0;
+    if (pl && pl.getClientRects().length) {
+      const h = pl.clientHeight, seen = e => { const r = e.getBoundingClientRect(), t = lt(); return e.isConnected && e.getClientRects().length && r.bottom > t + 8 && r.top < t + h - 8; };
+      const cards = [...pl.querySelectorAll('.tcard')];
+      pin = (active && panelEls.get(active) && seen(panelEls.get(active))) ? panelEls.get(active) : cards.find(e => seen(e) && e.getBoundingClientRect().top >= lt() - 4) || cards.find(seen) || null;
+      if (pin) off = pin.getBoundingClientRect().top - lt();
+    }
     pwide = on; ui.classList.toggle('pwide', on);
+    const keep = () => { if (pin && pin.isConnected) pl.scrollTop += pin.getBoundingClientRect().top - lt() - off; };
+    keep(); requestAnimationFrame(keep); setTimeout(keep, 260);
     const b = $('pwide'), label = on ? 'Collapse' : 'Expand';
     b.innerHTML = on ? I.shrink : I.expand; b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(on));
   }
@@ -1066,6 +1189,9 @@
     const sc = el.querySelector('.scroll');
     if (kind === 'card') {
       sc.addEventListener('scroll', () => overflowCheck(el), { passive: true });
+      // round 9: an answer that grows after the card opens (math, a drawing, the stream) is measured again, so a
+      // card whose last line is out of view always shows "See more" and a faded edge
+      if (window.ResizeObserver) new ResizeObserver(() => overflowCheck(el)).observe(el.querySelector('.msgs'));
       el.querySelector('.seemore').addEventListener('click', e => { e.stopPropagation(); sc.scrollBy({ top: sc.clientHeight * 0.8, behavior: reduced() ? 'auto' : 'smooth' }); });
       const xp = el.querySelector('.xp');
       el.querySelector('.ctl').addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });   // keep the caret in the reply box
@@ -1084,14 +1210,14 @@
     const msgs = el.querySelector('.msgs'), h = id === DRAFT ? '' : msgsHTML(id);
     if (el._h !== h) {
       const sc = el.querySelector('.scroll'), atEnd = sc && sc.scrollHeight - sc.clientHeight - sc.scrollTop < 24;
-      msgs.innerHTML = h; el._h = h; highlightIn(msgs); renderFiguresIn(msgs);
+      msgs.innerHTML = h; el._h = h; highlightIn(msgs); renderFiguresIn(msgs); requestAnimationFrame(() => floorFigText(msgs));
       if (sc && atEnd && answering[id]) sc.scrollTop = sc.scrollHeight;
     }
     const q = el.querySelector('.quote'), t = threads[id];
     if (q && t) {
-      const kind = t.type === 'text' ? '' : `<span class="kind">${t.type === 'region' ? 'box' : 'block'}</span>`;
+      const kind = t.type === 'text' ? '' : `<span class="kind">${t.type === 'region' ? 'On a box:' : 'On a block:'}</span>`;
       const shot = t.type === 'region' && shots[id] === 'ok' ? `<img class="shot" alt="" src="${shotUrl(id)}">` : '';
-      const qh = shot ? '' : kind + esc(t.label || '');
+      const qh = shot ? '' : kind + quoteHTML(readableLabel(id, t.label || ''));
       if (q._h !== qh + shot) { q.innerHTML = qh; q.hidden = !qh; q._h = qh + shot; let im = el.querySelector('.shot'); if (shot && !im) q.insertAdjacentHTML('beforebegin', shot); if (!shot && im) im.remove(); }
     }
     const rt = el.querySelector('.rtag'); if (rt) rt.hidden = !(t && t.resolved);
@@ -1111,6 +1237,34 @@
   }
   function pageOrigin() { const r = host.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY }; }
 
+  // What a card quotes: the words a reader sees. A label saved with KaTeX's hidden copies of a formula
+  // ("A(q)\mathcal A(q)A(q)") is rebuilt from the marked words on the page, math shown once.
+  function readableLabel(id, label) {
+    const el = id === DRAFT ? null : content.querySelector('mark.az-hl[data-tid="' + id + '"]');
+    let text = label;
+    const t0 = threads[id], tg = t0 && t0.type === 'element' ? targets[id] : null;
+    if (tg && tg.isConnected) {
+      text = plainCopy(tg, true).textContent;
+    } else if (el) {
+      const marks = [...content.querySelectorAll('mark.az-hl[data-tid="' + id + '"]')].filter(m => !m.closest('.katex-mathml'));
+      text = marks.map(m => plainCopy(m, true).textContent).join('');
+    } else if (/\\[a-zA-Z]+/.test(text)) {
+      // a label saved as KaTeX's text holds each formula three times: its MathML text, its TeX, its visible text.
+      // Drop the TeX, then the doubled copy that is left.
+      text = text.replace(/\\[a-zA-Z]+\s*(\{[^{}]*\})*/g, ' ').replace(/[{}_^]/g, '').replace(/(\S*[^A-Za-z\s]\S*?)\s*\1/g, '$1');
+    }
+    text = normWS(text).trim();
+    if (text.length > 160) { const cut = text.slice(0, 160); text = cut.slice(0, Math.max(cut.lastIndexOf(' '), 120)).replace(/[\s,;:(]+$/, '') + '…'; }
+    if ((text.match(/\u2063/g) || []).length > (text.match(/\u2064/g) || []).length) text += '\u2064';
+    return text;
+  }
+  // The quote as HTML: a formula (marked by plainCopy) shows its subscripts, powers and small fractions as
+  // real ones (q<sub>A</sub>, s/L as a small fraction), never as raw source with underscores.
+  function quoteHTML(text) {
+    return esc(text).replace(/\u2063([^\u2064]*)\u2064/g, (m, f) => '<span class="qm">' + f
+      .replace(/\(([A-Za-z0-9]+)\/([A-Za-z0-9]+)\)/g, '<span class="qf"><sup>$1</sup>&frasl;<sub>$2</sub></span>')
+      .replace(/_([A-Za-z0-9]+)/g, '<sub>$1</sub>').replace(/\^([A-Za-z0-9]+)/g, '<sup>$1</sup>') + '</span>').replace(/[\u2063\u2064]/g, '');
+  }
   // The stored label of a text highlight is its raw text, so words from neighbouring table cells run together.
   function sheetLabel(id) {
     const stored = (id === DRAFT ? draft.label : threads[id].label) || '';
@@ -1124,7 +1278,7 @@
   function renderRail() {
     const show = railFits && !panelOpen();
     const o = pageOrigin();
-    rail.style.left = (HTML.clientWidth - CARD_W - EDGE + scrollX - o.x) + 'px';
+    rail.style.left = ((railX !== null ? railX : HTML.clientWidth - CARD_W - EDGE) + scrollX - o.x) + 'px';
     const items = !show ? [] : Object.keys(threads).filter(id => !threads[id].resolved).map(id => ({ id, box: anchorBox(id) })).filter(i => i.box);
     if (show && draft) items.push({ id: DRAFT, box: { top: draft.top, bottom: draft.bottom } });
     items.sort((a, b) => a.box.top - b.box.top);
@@ -1159,17 +1313,34 @@
     let fi = flow.findIndex(i => i.id === (draft ? DRAFT : active)); if (fi < 0) fi = 0;
     for (let i = fi + 1; i < flow.length; i++) pos[i] = Math.max(pos[i], pos[i - 1] + els[i - 1].offsetHeight + 8);
     for (let i = fi - 1; i >= 0; i--) pos[i] = Math.min(pos[i], pos[i + 1] - els[i].offsetHeight - 8);
+    const minTop = barBottom() + 8 - o.y;
+    if (pos.length && pos[0] < minTop) { pos[0] = minTop; for (let i = 1; i < pos.length; i++) pos[i] = Math.max(pos[i], pos[i - 1] + els[i - 1].offsetHeight + 8); }
     els.forEach((el, i) => { el._base = pos[i]; el._abottom = flow[i].box.bottom - o.y; el.classList.remove('pinned'); });
     stack = els;
     pin(false);
     if (fresh.length) { void rail.offsetHeight; fresh.forEach(el => { el.style.transition = ''; }); requestAnimationFrame(() => fresh.forEach(el => el.classList.remove('enter'))); }
     if (focusEd) caretEnd(focusEd);
   }
+  // The doc's own bar fixed at the top of the window (none on a phone, where it sits at the bottom).
+  function barBottom() { const b = document.querySelector('.z-bar'); if (!b) return 0; const r = b.getBoundingClientRect(); return r.top < 8 && r.height < 160 ? r.bottom : 0; }
   /* The focused card stays on screen while its anchor is; cards below are pushed along, so nothing overlaps. */
+  // The highest a card may show in the window: below the doc's bar and below the tool pill when the pill
+  // sits over the card column. Cards above it scroll under a clean edge, never under the controls.
+  function cardTop() {
+    let t = Math.max(PIN, barBottom() + 8);
+    const tb = root.querySelector('.top'), rr = rail.getBoundingClientRect();
+    if (tb) { const r = tb.getBoundingClientRect(); if (r.height && r.left < rr.right && r.right > rr.left - CARD_W) t = Math.max(t, r.bottom + 8); }
+    return t;
+  }
   function pin(fromScroll) {
     const focus = railEls.get(draft ? DRAFT : active), fi = stack.indexOf(focus), tops = stack.map(el => el._base);
+    const lim = cardTop();
+    // The rail itself is 0 px tall (its cards are placed inside it), so the clip box must reach past every card:
+    // only its top edge clips; the bottom reaches the page's end.
+    const below = Math.max(document.documentElement.scrollHeight, ...stack.map(el => el._base + el.offsetHeight)) + 200;
+    rail.style.clipPath = stack.length && !rail.querySelector(".sheet") ? `inset(${Math.max(0, scrollY - pageOrigin().y + lim)}px -60px -${Math.round(below)}px -60px)` : '';
     if (fi >= 0) {
-      const min = scrollY - pageOrigin().y + PIN;
+      const min = scrollY - pageOrigin().y + lim;
       if (tops[fi] < min) tops[fi] = Math.max(tops[fi], Math.min(min, focus._abottom - 32));
       for (let i = fi + 1; i < stack.length; i++) tops[i] = Math.max(stack[i]._base, tops[i - 1] + stack[i - 1].offsetHeight + 8);
     }
@@ -1207,8 +1378,24 @@
     });
     const empty = $('pempty');
     empty.hidden = shown.length > 0;
-    empty.textContent = filter === 'resolved' ? 'No resolved comments.' : 'Select text to comment.\nPress R to draw a box, E to pick a block.';
+    empty.textContent = filter === 'resolved' ? 'No resolved comments.' : TOUCH() ? 'Select words on the page, then tap Comment.' : 'Select text to comment.\nPress R to draw a box, E to pick a block.';
+    if (draft) empty.hidden = true;            // a draft is open: the hint would tell the reader to do what they just did
     plist.prepend(empty);
+    ui.classList.toggle('composing', !!draft && panelOpen());
+    // the thread the reader picked (a mark, a card, a link) is the one in view, its top just under the header
+    const want = draft ? 'draft' : active;
+    if (panelOpen() && want && want !== shownInPanel) {
+      shownInPanel = want;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const el = want === 'draft' ? $('pnew') : panelEls.get(want);
+        if (el && !el.hidden) {
+          plist.scrollTop += el.getBoundingClientRect().top - plist.getBoundingClientRect().top - 16;
+          if (!reduced() && want !== 'draft') { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+        }
+        revealAbovePanel(want === 'draft' ? DRAFT : want);
+      }));
+    }
+    if (!want) shownInPanel = null;
     if (fresh.length) requestAnimationFrame(() => fresh.forEach(el => el.classList.remove('enter')));
     const pn = $('pnew');
     if (draft && panelOpen()) {
@@ -1219,7 +1406,17 @@
     } else if (pn._d) { pn._d = null; pn.hidden = true; pn.innerHTML = ''; }
     if (focusEd) caretEnd(focusEd);
   }
+  let shownInPanel = null;
+  // On a phone the panel is a sheet over the bottom of the page: scroll the page so the passage sits just above it.
+  function revealAbovePanel(id) {
+    if (innerWidth > 700 || !panelOpen()) return;
+    const a = anchorBox(id); if (!a) return;
+    const sheetTop = $('panel') ? $('panel').getBoundingClientRect().top : innerHeight * 0.4;
+    const top = a.top - scrollY, bottom = a.bottom - scrollY;
+    if (bottom > sheetTop - 12 || top < 64) scrollBy({ top: Math.max(top - 72, bottom - (sheetTop - 16)), behavior: reduced() ? 'auto' : 'smooth' });
+  }
   function render() {
+    if (padFor !== null && padFor !== hasCards()) measureRoom();
     if (draft && !railFits && !panelOpen()) setPanel(true, true);
     if (active && !railFits && !panelOpen()) setPanel(true, true);
     // every way focus leaves a thread (Escape, a click outside, resolve, delete, another thread, a new comment) lands here
@@ -1238,9 +1435,15 @@
   }
   function activate(id, scroll) {
     active = id;
+    // A question asked about a figure: put the figure back the way the reader had it.
+    const ft = threads[id]; if (ft && ft.figs && window.FIGS) { try { window.FIGS.restore(ft.figs); } catch (e) {} }
     try { history.replaceState(history.state, '', location.pathname + location.search + '#az=' + id); } catch (e) {}
     render();
-    if (scroll) { const b = boxes[id] || content.querySelector('mark.az-hl[data-tid="' + id + '"]'); if (b) b.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); }
+    if (scroll) {
+      const b = boxes[id] || content.querySelector('mark.az-hl[data-tid="' + id + '"]');
+      // A zoom doc may hold the anchor in a folded layer: ask the page to open it (doc.js listens), then scroll.
+      if (b) { b.dispatchEvent(new CustomEvent('az-reveal', { bubbles: true })); requestAnimationFrame(() => { layoutBoxes(); b.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); }); }
+    }
   }
   function deactivate() {
     active = null;
@@ -1276,6 +1479,8 @@
       id = uid();
       const d = draft;
       threads[id] = { type: d.anchor.type, anchor: d.anchor, label: d.label, messages: [] };
+      // The figure settings the reader had when asking, so reopening the thread shows the same picture.
+      try { const snap = window.FIGS && window.FIGS.snapshot(); if (snap) threads[id].figs = snap; } catch (e) {}
       content.querySelectorAll('mark.az-hl[data-tid="' + DRAFT + '"]').forEach(m => { m.dataset.tid = id; });
       if (d.box) { boxes[id] = d.box; d.box.dataset.tid = id; }
       if (d.target) targets[id] = d.target;
@@ -1316,22 +1521,75 @@
   // A drag that starts in a card (selecting answer text) and ends on the page is not a click on the page.
   let downInUI = false;
   document.addEventListener('mousedown', e => { downInUI = fromUI(e); }, true);
+  function showSelbar(below) {
+    const s = document.getSelection();
+    if (!s || s.isCollapsed || !s.rangeCount) { selbar.classList.remove('show'); return; }
+    const r = s.getRangeAt(0);
+    if (!content.contains(r.commonAncestorContainer) || s.toString().trim().length < 2) { selbar.classList.remove('show'); return; }
+    pendingRange = r.cloneRange();
+    const rect = r.getBoundingClientRect();
+    selbar.classList.add('show');
+    const l = Math.max(8, Math.min(rect.left + rect.width / 2 - selbar.offsetWidth / 2, innerWidth - selbar.offsetWidth - 8));
+    const above = rect.top - selbar.offsetHeight - 8, under = rect.bottom + 12;
+    // on touch the phone's own copy menu sits above a selection: the button goes under it
+    let top = below ? (under + selbar.offsetHeight < innerHeight - 8 ? under : above) : (above < 8 ? rect.bottom + 8 : above);
+    let inBar = false;
+    if (innerWidth <= 719) {
+      // phone: the button takes the bottom bar's row while text is selected, so it covers no words
+      const bar = document.querySelector('.z-bar'), br = bar && bar.getBoundingClientRect();
+      if (br && br.height && br.top < innerHeight && br.bottom > innerHeight - 4) {
+        selbar.classList.add('inbar'); inBar = true;
+        selbar.style.left = '0px'; selbar.style.top = Math.round(br.top) + 'px'; selbar.style.height = Math.round(br.height) + 'px';
+        return;
+      }
+      // with the bar out of view, the button sits just under the selection (the phone's own menu takes the space
+      // above it), or just above when the selection ends near the bottom: never a screen away, over other words
+      if (below) top = under + selbar.offsetHeight < innerHeight - 8 ? under : Math.max(8, above);
+      // round 8: never over the rest of the asked sentence. Try, in order: the gap after the paragraph, the space
+      // above the selection, then just after the paragraph (over the next block's first line, not the asked words)
+      if (below) {
+        const h = selbar.offsetHeight, w = selbar.offsetWidth;
+        const blockOf = n => { let e = n.nodeType === 1 ? n : n.parentElement; while (e && e !== content && !/^(P|LI|H[1-6]|TD|TH|DD|DT|FIGCAPTION|BLOCKQUOTE|PRE)$/.test(e.tagName)) e = e.parentElement; return e && e !== content ? e : null; };
+        const blk = blockOf(r.endContainer);
+        const TEXT = 'p, li, h1, h2, h3, h4, h5, h6, td, th, dd, dt, figcaption, pre, .gist';
+        const covers = (t0) => {
+          selbar.style.visibility = 'hidden';
+          let hit = false;
+          for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.15, 0.85]) {
+            const x = l + w * fx, y = t0 + h * fy; if (y < 0 || y > innerHeight) continue;
+            const el = document.elementFromPoint(x, y);
+            if (el && content.contains(el) && el.closest(TEXT)) { hit = true; break; }
+          }
+          selbar.style.visibility = '';
+          return hit;
+        };
+        const fits = t0 => t0 >= 8 && t0 + h <= innerHeight - 8;
+        const br2 = blk && blk.getBoundingClientRect();
+        const cands = [];
+        if (br2) cands.push(br2.bottom + 2);
+        cands.push(rect.top - h - 6);
+        const ok = cands.find(t0 => fits(t0) && !covers(t0));
+        if (ok != null) top = ok;
+        else if (br2 && fits(br2.bottom + 2)) top = br2.bottom + 2;
+      }
+    }
+    selbar.classList.remove('inbar'); selbar.style.height = '';
+    selbar.style.left = l + 'px'; selbar.style.top = Math.max(8, Math.min(innerHeight - selbar.offsetHeight - 8, top)) + 'px';
+  }
   document.addEventListener('mouseup', e => {
     if (mode !== 'select' || fromUI(e) || downInUI) return;
-    setTimeout(() => {
-      const s = document.getSelection();
-      if (!s || s.isCollapsed || !s.rangeCount) { selbar.classList.remove('show'); return; }
-      const r = s.getRangeAt(0);
-      if (!content.contains(r.commonAncestorContainer) || s.toString().trim().length < 2) { selbar.classList.remove('show'); return; }
-      pendingRange = r.cloneRange();
-      const rect = r.getBoundingClientRect();
-      selbar.classList.add('show');
-      const l = Math.max(8, Math.min(rect.left + rect.width / 2 - selbar.offsetWidth / 2, innerWidth - selbar.offsetWidth - 8));
-      const above = rect.top - selbar.offsetHeight - 8;
-      selbar.style.left = l + 'px'; selbar.style.top = Math.max(8, Math.min(innerHeight - selbar.offsetHeight - 8, above < 8 ? rect.bottom + 8 : above)) + 'px';
-    });
+    setTimeout(() => showSelbar(false));
   });
-  document.addEventListener('selectionchange', () => { const s = document.getSelection(); if (s && s.isCollapsed) selbar.classList.remove('show'); });
+  // A long-press selection on a phone may send no mouseup: show the button once the selection settles.
+  let selTimer = null, lastTouchAt = 0;
+  document.addEventListener('touchstart', () => { lastTouchAt = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener('touchend', e => { lastTouchAt = Date.now(); if (mode === 'select' && !fromUI(e)) { clearTimeout(selTimer); selTimer = setTimeout(() => showSelbar(true), 350); } }, { passive: true });
+  document.addEventListener('selectionchange', () => {
+    const s = document.getSelection();
+    if (s && s.isCollapsed) { selbar.classList.remove('show'); return; }
+    if (mode !== 'select' || !(TOUCH() || Date.now() - lastTouchAt < 1500)) return;
+    clearTimeout(selTimer); selTimer = setTimeout(() => showSelbar(true), 450);
+  });
   addEventListener('scroll', () => selbar.classList.remove('show'), { passive: true, capture: true });
   $('sbComment').addEventListener('mousedown', e => {
     e.preventDefault();
@@ -1339,10 +1597,46 @@
     suppressClick = Date.now();
     if (!pendingRange) return;
     const anchor = anchorFromRange(pendingRange); if (!anchor.exact) return;
-    const rr = pendingRange.getBoundingClientRect();
+    const rr = pendingRange.getBoundingClientRect(), shown = quoteText(pendingRange) || anchor.exact;
     selbar.classList.remove('show'); document.getSelection().removeAllRanges(); pendingRange = null;
-    startDraft({ anchor, label: anchor.exact.length > 140 ? anchor.exact.slice(0, 138) + '…' : anchor.exact, top: rr.top + scrollY, bottom: rr.bottom + scrollY });
+    startDraft({ anchor, label: shown.length > 140 ? shown.slice(0, 138) + '…' : shown, top: rr.top + scrollY, bottom: rr.bottom + scrollY });
   });
+
+  // A formula as plain words a quote can show: q_A + (s/L)(q_B − q_A), from the formula's own source.
+  function texPlain(src) {
+    const SYM = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', theta: 'θ', lambda: 'λ', mu: 'μ', sigma: 'σ', pi: 'π', phi: 'φ', omega: 'ω', eta: 'η', rho: 'ρ', tau: 'τ', Sigma: 'Σ', Delta: 'Δ', Omega: 'Ω', Phi: 'Φ',
+      cdot: '·', times: '×', cap: '∩', cup: '∪', neq: '≠', ne: '≠', emptyset: '∅', varnothing: '∅', in: '∈', notin: '∉', le: '≤', leq: '≤', ge: '≥', geq: '≥', approx: '≈', to: '→', rightarrow: '→', leftarrow: '←',
+      infty: '∞', sum: 'Σ', prod: 'Π', pm: '±', mid: '|', propto: '∝', partial: '∂', nabla: '∇', ldots: '…', cdots: '…', dots: '…', quad: ' ', qquad: ' ', subset: '⊂', subseteq: '⊆', forall: 'for all', exists: 'there is' };
+    let t = String(src).replace(/\\(displaystyle|left|right|big|Big|bigg|,|;|!|:)(?![a-zA-Z])/g, '').replace(/\\(displaystyle|left|right)/g, '');
+    t = t.replace(/\\([a-zA-Z]+)/g, (m, w) => SYM[w] !== undefined ? SYM[w] : m);
+    for (let n = 0; n < 4; n++) t = t.replace(/\\(text|mathrm|mathbf|mathit|operatorname|mathcal|mathbb|boldsymbol)\s*\{([^{}]*)\}/g, '$2').replace(/\\(mathcal|mathbb|mathbf)\s+([A-Za-z])/g, '$2')
+      .replace(/\\[td]?frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1/$2)').replace(/\\sqrt\{([^{}]*)\}/g, '√($1)').replace(/\\(hat|bar|tilde|vec|dot)\{([^{}]*)\}/g, '$2');
+    t = t.replace(/\\([{}|])/g, '$1').replace(/\\([a-zA-Z]+)/g, (m, w) => SYM[w] !== undefined ? SYM[w] : w)
+      .replace(/_\{([^{}]*)\}/g, '_$1').replace(/\^\{([^{}]*)\}/g, '^$1').replace(/\(([A-Za-z0-9_^]+)\/([A-Za-z0-9_^]+)\)/g, '($1/$2)');
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  // A copy of a node with each formula written out by texPlain (KaTeX's own text drops the subscripts: "qA").
+  function plainCopy(node, mark) {
+    const c = node.cloneNode(true);
+    c.querySelectorAll('.katex').forEach(k => { const a = k.querySelector('annotation[encoding="application/x-tex"]'); if (a) k.replaceWith(document.createTextNode(' ' + (mark ? '\u2063' : '') + texPlain(a.textContent) + (mark ? '\u2064' : '') + ' ')); });
+    c.querySelectorAll('.katex-mathml, annotation, script, style, .t-ui').forEach(x => x.remove());
+    return c;
+  }
+  // The quote a card shows: math keeps its subscripts (q_A, not qA) by using the formula's own source.
+  function quoteText(range) {
+    try {
+      const box = document.createElement('div'); box.appendChild(range.cloneContents());
+      const ks = box.querySelectorAll('.katex'); if (!ks.length) return '';
+      ks.forEach(k => {
+        const a = k.querySelector('annotation[encoding="application/x-tex"]');
+        if (!a) return;
+        const tex = texPlain(a.textContent);
+        k.replaceWith(document.createTextNode(tex));
+      });
+      box.querySelectorAll('.katex-mathml, .katex-html').forEach(n => n.remove());
+      return box.textContent.replace(/\s+/g, ' ').trim();
+    } catch (e) { return ''; }
+  }
 
   /* ===================== draw a box ===================== */
   const band = $('band'); let drawing = null;
@@ -1484,6 +1778,7 @@
   function setMode(m) {
     mode = m;
     HTML.classList.toggle('az-mode-region', m === 'region');
+    HTML.classList.toggle('az-mode-element', m === 'element');   // lets a page's own widgets stand still while a block is picked
     if (m !== 'element') { pickEl.classList.remove('show'); pick = { chain: [], level: 0 }; }
     const d = MODES.find(x => x.id === m);
     $('modeBtn').innerHTML = `${d.icon}${I.caret}`; $('modeBtn').title = `${d.label} (${d.key})`; $('modeBtn').setAttribute('aria-label', 'Mode: ' + d.label);
@@ -1494,7 +1789,8 @@
     closeMenus();
     const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
     if (!items.some(it => it && it.icon)) m.classList.add('noicons');
-    m.innerHTML = items.map((it, i) => !it ? '<hr>' : it.head ? `<h5>${esc(it.head)}</h5>` : `<button role="menuitem" data-i="${i}" class="${it.sel ? 'sel' : ''} ${it.danger ? 'danger' : ''}" ${it.disabled ? 'disabled' : ''}><span class="ic">${it.icon || ''}</span><span class="tx">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><kbd>${it.key || ''}</kbd><span class="chk">${I.check}</span></button>`).join('');
+    const touch = TOUCH();
+    m.innerHTML = items.map((it, i) => !it ? '<hr>' : it.head ? `<h5>${esc(it.head)}</h5>` : `<button role="menuitem" data-i="${i}" class="${it.sel ? 'sel' : ''} ${it.danger ? 'danger' : ''}" ${it.disabled ? 'disabled' : ''}><span class="ic">${it.icon || ''}</span><span class="tx">${esc(it.label)}${it.sub ? `<small>${esc(touch ? it.sub.replace(/\s*·\s*↑ for bigger/, '') : it.sub)}</small>` : ''}</span><kbd>${touch ? '' : it.key || ''}</kbd><span class="chk">${I.check}</span></button>`).join('');
     ui.appendChild(m);
     const r = btn.getBoundingClientRect();
     const left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, fromLeft ? r.left : r.right - m.offsetWidth)), side = fromLeft ? ' left' : ' right';
@@ -1552,14 +1848,14 @@ Merge the entries below into it, keyed by "id". Rules:
   • Keep each "label" and "anchor" EXACTLY as given. That is how the page re-locates the mark.
   • "messages" is an ordered array. For each item, append {role:"user",text:<their question>}
     followed immediately by {role:"claude",text:<your answer>}. Preserve existing messages.
-  • Tight style: answer like a spoken reply. At most 2 sentences (about 50 words); up to about
-    100 for why/how/explain questions. First sentence is the answer. Add one short gotcha line only
+  • Tight style: answer like a spoken reply. At most 2 sentences (about 50 words) by default. For
+    why/how/explain questions or a confused reader, no word limit: explain until it is understood
+    (idea, reasoning, an example if it helps), with no padding. First sentence is the answer. Add one short gotcha line only
     if the reader would otherwise misread or make a mistake. Everyday words, no acronyms the reader
     or doc has not used. No headings, preamble, apology, recap, hedges or closing offer. Say each
     caveat once per thread. When a picture explains it
     better, add one small drawing in a \`\`\`svg fence (viewBox about 320 wide, currentColor and the
-    classes accent / muted / warn, no fixed colors) or a \`\`\`mermaid fence. Go longer
-    only when the reader explicitly asks for detail. Plain English, no jargon. Only name files,
+    classes accent / muted / warn, no fixed colors) or a \`\`\`mermaid fence. Plain English, no jargon. Only name files,
     functions or code when the question asks for them. Markdown is OK.
   • If the file is new, write:  window.${CFG.threadsVar} = { ...these entries... };
   • This is a plain file edit. Do NOT commit, push, or touch git.
@@ -1618,14 +1914,17 @@ ${JSON.stringify(batch, null, 2)}`;
     if (!BRIDGE || !t || t.type !== 'region' || shots[id]) return;
     shots[id] = 'probe';
     const done = v => { shots[id] = v; const el = panelEls.get(id); if (el) el._h = null; renderPanel(); };
-    const img = new Image();
-    img.onload = () => done('ok');
-    img.onerror = () => {
+    const make = () => {
       done('wait');
       fetch('/__annot/snap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: baseName(), id, anchor: t.anchor, view: viewSize() }) })
         .then(r => r.json()).then(j => done(j && j.ok ? 'ok' : 'none'), () => done('none'));
     };
-    img.src = shotUrl(id);
+    // ask first, so a picture that was never saved is not a failed request in the console
+    fetch('/__annot/snap-exists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: baseName(), id }) })
+      .then(r => r.json()).then(j => {
+        if (!j || !j.exists) return make();
+        const img = new Image(); img.onload = () => done('ok'); img.onerror = make; img.src = shotUrl(id);
+      }, make);
   }
   let primedFor = null;
   function prime() {   // warm the doc's session when the reader starts commenting, not on every page view
@@ -1644,7 +1943,7 @@ ${JSON.stringify(batch, null, 2)}`;
     try { context = passageContext(id); } catch (e) { console.warn('annotate: could not gather the passage', e); }
     try {
       const res = await fetch('/__annot/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ base: baseName(), id, label: t.label, anchor: t.anchor, context, view: viewSize(), questions, backend: choice && choice.backend, model: choice && choice.model, effort: choice && choice.effort, by, stream: true }) });
+        body: JSON.stringify({ base: baseName(), id, label: t.label, anchor: t.anchor, figs: t.figs || null, context, view: viewSize(), questions, backend: choice && choice.backend, model: choice && choice.model, effort: choice && choice.effort, by, stream: true }) });
       if (!res.ok || !res.body) throw new Error('bridge returned ' + res.status);
       const reader = res.body.getReader(), dec = new TextDecoder();
       let buf = '';
@@ -1700,6 +1999,19 @@ ${JSON.stringify(batch, null, 2)}`;
   }
   addEventListener('resize', () => scheduleLayout(true));
   addEventListener('scroll', () => { requestAnimationFrame(() => pin(true)); }, { passive: true });
+  // On a phone the toolbar slides away while the reader scrolls down and comes back on the way up.
+  // round 10: on a doc page with a depth bar, the tools follow that bar (same moment, distance and timing), so the
+  // two never come apart while they slide
+  let lastScrollY = scrollY;
+  const docBar = () => document.querySelector('.z-bar');
+  addEventListener('scroll', () => {
+    if (docBar()) return;
+    const y = scrollY, down = y > lastScrollY + 4, up = y < lastScrollY - 4;
+    if (down && y > 120 && !draft && !floating) ui.classList.add('tucked'); else if (up || y < 120) ui.classList.remove('tucked');
+    if (down || up) lastScrollY = y;
+  }, { passive: true });
+  const followBar = () => { const b = docBar(); if (!b) return false; ui.classList.add('sync'); const sync = () => ui.classList.toggle('tucked', b.classList.contains('tucked') && !draft && !floating); new MutationObserver(sync).observe(b, { attributes: true, attributeFilter: ['class'] }); sync(); return true; };
+  if (!followBar()) { const mo = new MutationObserver(() => { if (followBar()) mo.disconnect(); }); mo.observe(document.body, { childList: true }); setTimeout(() => mo.disconnect(), 10000); }
   if (window.ResizeObserver) new ResizeObserver(() => scheduleLayout(false)).observe(content);
   // diagrams (Mermaid etc.) render after load: re-anchor when an <svg> appears in the content
   new MutationObserver(ms => {

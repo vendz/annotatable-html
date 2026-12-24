@@ -1,32 +1,44 @@
-/* Shared style for reference docs, modeled on claude.ai docs. Link it; never fork it per doc.
-   Building blocks: h1, p.meta (span chips), p, h2, h3, h4, ul/ol, .table (+ .wide) > table (td.num),
-   aside.note (+ .warn), figure > .mermaid + figcaption, details > summary, pre/code, hr.
-   doc.js adds the section rail on the left and renders Mermaid. */
+/* Shared style for every doc. Link it; never fork it per doc.
+   Plain docs: one centered column (h1, p.meta, p, h2-h4, lists, .table, aside.note, figure, details, pre).
+   Zoom docs (main.zoom): .z-intro (answer + .z-map), .ideas > section.idea (header.idea-head with
+   h2 + p.gist, then .idea-body), and the ::: blocks (.z-deep, .z-steps, .z-check, .z-formula,
+   figure.z-code, .z-terms). doc.js adds the bar, the map sheet and the mini-map.
+   Every rule that hides content starts with .z-ready, which doc.js sets only after it ran. */
 
 :root {
-  --bg: #ffffff;
-  --ink: #1f1e1d;
-  --muted: #6b6a68;
-  --rule: #ebebea;
-  --tint: #f3f3f2;
-  --accent: #1757ac;
+  --bg: #fdfcfa;
+  --ink: #1d1c1a;
+  --ink-2: #3d3b37;
+  --muted: #6d6a64;
+  --rule: #e7e4de;
+  --tint: #f4f1ec;
+  --card: #ffffff;
+  --accent: #1d5cc0;
+  --accent-tint: rgb(29 92 192 / 0.09);
   --warn: #b3261e;
-  --serif: "Anthropic Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --good: #1f7a50;
+  --serif: "Anthropic Serif", ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
   --sans: "Anthropic Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "Anthropic Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --measure: 672px;
   --wide: 880px;
   --gutter: 24px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.05);
+  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b0b0b; --ink: #ededed; --muted: #939393; --rule: #1f1f1f;
-    --tint: #171717; --accent: #6aabf1; --warn: #f2a097;
+    --bg: #0d0d0e; --ink: #ecebe8; --ink-2: #cfcdc8; --muted: #9a978f; --rule: #24242a;
+    --tint: #17171a; --card: #131316; --accent: #7fb0f5; --accent-tint: rgb(127 176 245 / 0.12);
+    --warn: #f2a097; --good: #74d3a3; --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px rgb(0 0 0 / 0.35);
+    color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0b0b0b; --ink: #ededed; --muted: #939393; --rule: #1f1f1f;
-  --tint: #171717; --accent: #6aabf1; --warn: #f2a097;
+  --bg: #0d0d0e; --ink: #ecebe8; --ink-2: #cfcdc8; --muted: #9a978f; --rule: #24242a;
+  --tint: #17171a; --card: #131316; --accent: #7fb0f5; --accent-tint: rgb(127 176 245 / 0.12);
+  --warn: #f2a097; --good: #74d3a3; --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -37,6 +49,7 @@ body {
   color: var(--ink);
   font: 16px/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 /* One centered column. Only .table.wide and wide diagrams may extend past it. */
@@ -47,8 +60,8 @@ main {
 }
 
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; font-feature-settings: "liga"; }
-h1 { font-size: 32px; line-height: 1.2; margin: 0 0 0.25em; }
-h2 { font-size: 22px; line-height: 1.3; margin: 1.6em 0 0.5em; }
+h1 { font-size: 32px; line-height: 1.2; margin: 0 0 0.25em; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.3; margin: 1.6em 0 0.5em; text-wrap: balance; }
 h3 { font-size: 18px; line-height: 1.35; margin: 1.4em 0 0.4em; }
 h4 { font: 600 16px/1.4 var(--sans); margin: 1.3em 0 0.3em; }
 
@@ -71,21 +84,21 @@ a:hover { text-decoration-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 hr { border: 0; border-top: 1px solid var(--rule); margin: 2em 0; }
 
-/* Tables: header row tinted, hairline rows. Add .wide to let a text-heavy table extend past the column. */
+/* Tables: header row tinted, hairline rows. */
 .table { overflow-x: auto; margin: 12px 0 16px; }
 .table.wide {
-  width: min(var(--wide), 100vw - 2 * var(--gutter));
-  margin-left: calc((100% - min(var(--wide), 100vw - 2 * var(--gutter))) / 2);
+  width: max(100%, min(var(--wide), var(--avail, 100vw) - 2 * var(--gutter)));
+  margin-left: calc((100% - max(100%, min(var(--wide), var(--avail, 100vw) - 2 * var(--gutter)))) / 2);
 }
 table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.45; }
 th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 th { font-weight: 400; color: var(--muted); background: var(--tint); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td .katex, th .katex { white-space: nowrap; }
 
-/* Images never wider than the column; tall screenshots keep their proportions. */
 main img { max-width: 100%; height: auto; }
 
-/* The home page list of docs: title and folder on the left, then the date and two quiet text actions. */
+/* The home page list of docs. */
 .doc-filter {
   width: 100%; margin: 8px 0 24px; padding: 8px 12px; font: 15px/1.4 var(--sans); color: var(--ink);
   background: var(--bg); border: 1px solid var(--rule); border-radius: 8px;
@@ -111,8 +124,6 @@ main .doc-list .x button.del:hover { color: var(--warn); }
   .doc-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .doc-list .x { grid-column: 1 / -1; }
 }
-
-/* Buttons on kit pages (for example the home page list). */
 main button {
   font: 500 13px/1 var(--sans); color: var(--muted); background: var(--bg);
   border: 1px solid var(--rule); border-radius: 6px; padding: 5px 9px; cursor: pointer;
@@ -120,17 +131,23 @@ main button {
 main button:hover { color: var(--ink); border-color: var(--muted); }
 main h2 small { display: block; margin-top: 2px; font: 13px/1.4 var(--sans); color: var(--muted); }
 
-/* One quiet aside. .warn for a risk. */
 aside.note { margin: 16px 0; padding: 2px 0 2px 16px; border-left: 2px solid var(--rule); }
 aside.note.warn { border-left-color: var(--warn); }
+aside.note.judge { border-left-style: dashed; border-left-color: var(--accent); }
+aside.note.warn::before { content: "Warning"; display: block; font: 600 12.5px/1.4 var(--sans); letter-spacing: .02em; color: var(--warn); margin: 2px 0 2px; }
+.z-check .z-clabel { font: 600 12.5px/1.4 var(--sans); color: var(--muted); margin: 0 0 4px; letter-spacing: .02em; }
+aside.note.judge::before { content: "Judgment"; display: block; font: 600 12.5px/1.4 var(--sans); letter-spacing: .02em; color: var(--accent); margin: 2px 0 2px; }
+aside.note.judge.reading::before { content: "Interpretation"; }   /* round 19: a cited author's reading, not the writer's */
+.z-cite { font: 0.8em/1 var(--sans); color: var(--muted); white-space: nowrap; vertical-align: 0.25em; }
+.z-cite a { color: var(--accent); text-decoration: none; padding: 0 1px; }
+.z-cite a:hover, .z-cite a:focus-visible { text-decoration: underline; }
+.z-sources li:target, li[id^="src-"]:target { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 4px; }
 aside.note > :last-child { margin-bottom: 0; }
 
-/* Diagrams: centered in the column, no frame. doc.js sizes them. */
 figure { margin: 24px 0; }
 figure .mermaid { text-align: center; overflow-x: auto; }
 figure .mermaid svg { display: inline-block; vertical-align: top; }
 figure .mermaid:not([data-processed]) { visibility: hidden; height: 120px; }
-/* If Mermaid cannot load (offline), show the diagram source as a code block. */
 figure .mermaid.failed { visibility: visible; height: auto; text-align: left; white-space: pre; font: 13.5px/1.55 var(--mono); background: var(--tint); border-radius: 8px; padding: 12px 16px; }
 figcaption { margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; }
 
@@ -141,7 +158,7 @@ details > :not(summary):first-of-type { margin-top: 8px; }
 
 code { font: 0.875em var(--mono); background: var(--tint); border-radius: 4px; padding: 0.1em 0.35em; }
 pre { font: 13.5px/1.55 var(--mono); background: var(--tint); border-radius: 8px; padding: 12px 16px; overflow-x: auto; margin: 12px 0 16px; }
-pre code { background: none; padding: 0; font-size: inherit; }
+pre code { background: none; padding: 0; font-size: inherit; line-height: inherit; }
 pre.has-copy { position: relative; padding-right: 72px; }
 pre .copy {
   position: absolute; top: 8px; right: 8px;
@@ -149,23 +166,52 @@ pre .copy {
   background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; cursor: pointer;
 }
 pre .copy:hover { color: var(--ink); }
+pre.has-copy.copy-top { padding-right: 16px; padding-top: 44px; }
+figure.z-code pre.has-copy.copy-top { padding-top: 40px; }
+
+/* Code colors (highlight.js), for both themes. */
+.hljs-keyword, .hljs-built_in, .hljs-literal, .hljs-selector-tag { color: #8a3ab9; }
+.hljs-string, .hljs-regexp, .hljs-template-string, .hljs-attr { color: #1f7a50; }
+.hljs-number, .hljs-symbol { color: #b4580f; }
+.hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }
+.hljs-title, .hljs-title.function_, .hljs-section { color: #1d5cc0; }
+.hljs-params, .hljs-variable, .hljs-property { color: inherit; }
+.hljs-meta { color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hljs-keyword, :root:not([data-theme="light"]) .hljs-built_in, :root:not([data-theme="light"]) .hljs-literal { color: #c79bf2; }
+  :root:not([data-theme="light"]) .hljs-string, :root:not([data-theme="light"]) .hljs-regexp, :root:not([data-theme="light"]) .hljs-attr { color: #8fd6ad; }
+  :root:not([data-theme="light"]) .hljs-number { color: #f1b27a; }
+  :root:not([data-theme="light"]) .hljs-title { color: #8fbcf7; }
+}
+:root[data-theme="dark"] .hljs-keyword, :root[data-theme="dark"] .hljs-built_in, :root[data-theme="dark"] .hljs-literal { color: #c79bf2; }
+:root[data-theme="dark"] .hljs-string, :root[data-theme="dark"] .hljs-regexp, :root[data-theme="dark"] .hljs-attr { color: #8fd6ad; }
+:root[data-theme="dark"] .hljs-number { color: #f1b27a; }
+:root[data-theme="dark"] .hljs-title { color: #8fbcf7; }
 
 /* Math (KaTeX). Display math sits left, like the text, and scrolls if wide. */
-.katex { font-size: 1.05em; }
+.katex { font-size: 1.05em; position: relative; }
+/* KaTeX's hidden copy for screen readers must not widen the page near the right edge. */
+.katex .katex-mathml { left: 0; top: 0; }
 .katex-display { margin: 12px 0; text-align: left; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .katex-display > .katex { text-align: left; }
-/* Math inside a diagram label: centred in its box, no page margins. */
 .mermaid .katex-display { margin: 0; padding: 0; text-align: center; overflow: visible; }
 .mermaid .katex-display > .katex { text-align: center; }
 .mermaid .katex { font-size: 1em; }
 
-/* Hand-drawn SVG figures: use currentColor and these classes, never fixed colors. */
-figure > svg { display: block; margin: 0 auto; max-width: 100%; height: auto; color: var(--ink); }
-figure svg .muted { color: var(--muted); }
-figure svg .accent { color: var(--accent); }
-figure svg .warn { color: var(--warn); }
+/* Hand-drawn SVG figures: currentColor and these classes, never fixed colors. */
+figure > svg, .z-map svg { display: block; margin: 0 auto; max-width: 100%; height: auto; color: var(--ink); }
+svg .muted { color: var(--muted); }
+svg .accent { color: var(--accent); }
+svg .warn { color: var(--warn); }
+svg .good { color: var(--good); }
+svg .paper { color: var(--bg); }
+svg .card { color: var(--card); }
+svg text { font-family: var(--sans); }
+svg a { color: var(--ink); }
+svg .box { fill: var(--card); stroke: color-mix(in srgb, var(--muted) 55%, transparent); stroke-width: 1.25; }
+svg .box.soft { fill: var(--tint); }
 
-/* Section rail (built by doc.js): one tick per h2 at the left edge, titles on hover. */
+/* Section rail (plain docs): one tick per h2 at the left edge, titles on hover. */
 .doc-rail { position: fixed; left: 0; top: 50%; transform: translateY(-50%); z-index: 20; padding: 12px 14px; }
 .doc-rail .ticks { display: flex; flex-direction: column; gap: 6px; }
 .doc-rail .ticks span { display: block; width: 12px; height: 1.5px; background: var(--muted); opacity: 0.55; transition: width .15s, opacity .15s; }
@@ -183,14 +229,1329 @@ figure svg .warn { color: var(--warn); }
 .doc-rail a:hover { background: var(--tint); color: var(--ink); }
 .doc-rail a.on { color: var(--ink); }
 @media (max-width: 899px) { .doc-rail { display: none; } }
-@media (prefers-reduced-motion: reduce) { .doc-rail * { transition: none; } }
+
+/* ================================ the bar ================================ */
+.z-bar {
+  position: sticky; top: 0; z-index: 25;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--rule);
+  transition: transform .25s ease;
+}
+.z-bar-in {
+  max-width: calc(var(--measure) + 2 * var(--gutter)); margin: 0 auto; padding: 8px var(--gutter);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+html.z-zoomdoc .z-bar-in { max-width: calc(var(--zmeasure, 700px) + 2 * var(--gutter)); }
+.z-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--tint); border-radius: 10px; }
+.z-seg-b {
+  all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 6px;
+  padding: 5px 11px; border-radius: 8px; font: 500 13.5px/1.2 var(--sans); color: var(--muted); white-space: nowrap;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.z-seg-b .m { font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; opacity: .85; }
+.z-seg-b .short { display: none; }
+.z-seg-b:hover { color: var(--ink); }
+.z-seg-b[aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--rule); }
+.z-seg-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.z-bar-r { display: flex; align-items: center; gap: 12px; font: 13px/1 var(--sans); color: var(--muted); }
+.z-prog { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.z-map-b {
+  all: unset; cursor: pointer; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--rule);
+  font: 500 13px/1.1 var(--sans); color: var(--ink-2);
+}
+.z-map-b:hover { border-color: var(--muted); color: var(--ink); }
+.z-map-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html.z-has-bar main { margin-top: 40px; }
+/* Jumps to an idea or heading land below the sticky bar, not under it. */
+html.z-has-bar .idea, html.z-has-bar main h2, html.z-has-bar main h3 { scroll-margin-top: 64px; }
+
+/* On a phone the bar is a floating pill at the bottom, within thumb reach. */
+@media (max-width: 719px) {
+  .z-bar {
+    position: fixed; top: auto; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom));
+    border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow);
+  }
+  .z-bar.tucked { transform: translateY(calc(100% + 24px)); }
+  .z-bar-in { padding: 5px 6px; gap: 6px; }
+  .z-seg { flex: 1; }
+  .z-seg-b { flex: 1; justify-content: center; padding: 7px 4px; flex-direction: column; align-items: center; gap: 1px; }
+  .z-seg-b .long { display: none; } .z-seg-b .short { display: inline; }
+  .z-seg-b .m { font-size: 11px; }
+  .z-prog { display: none; }
+  .z-map-b { padding: 10px 12px; }
+  html.z-has-bar body { padding-bottom: 76px; }
+  html.z-has-bar main { margin-top: 40px; }
+}
+
+/* ================================ zoom docs ================================ */
+main.zoom { --measure: var(--zmeasure, 700px); font-size: 17px; line-height: 1.62; }
+main.zoom > h1 { font-size: 40px; line-height: 1.12; letter-spacing: -0.01em; margin-bottom: 14px; }
+main.zoom .z-intro > p:first-child { font: 21px/1.5 var(--serif); color: var(--ink-2); margin-bottom: 20px; text-wrap: pretty; }
+main.zoom p, main.zoom li { text-wrap: pretty; }
+main.zoom .z-intro { margin-bottom: 28px; }
+main.zoom h3 { font-size: 20px; margin-top: 1.6em; }
+main.zoom h4 { font-size: 16px; }
+
+/* the map */
+.z-map { margin: 28px 0 8px; }
+.z-map figure, .z-map > svg { margin: 0; }
+.z-map figcaption, .z-map > p { text-align: center; font-size: 14px; color: var(--muted); margin-top: 6px; }
+.z-map a.door, .z-mini a.door, .z-sheet a.door { cursor: pointer; text-decoration: none; }
+.z-map a.door .hit, .z-mini a.door .hit, .z-sheet a.door .hit { fill: transparent; stroke: none; }
+svg a.door .box { transition: fill .2s, stroke .2s, stroke-width .2s; }
+svg a.door:hover .box, svg a.door:focus-visible .box { stroke: var(--accent); stroke-width: 2; }
+svg a.door:focus { outline: none; }
+svg a.door.seen .box { stroke: var(--good); }
+svg a.door .tick { display: none; }
+svg a.door.seen .tick { display: inline; color: var(--good); }
+svg a.door.here .box { stroke: var(--accent); stroke-width: 2.5; fill: var(--accent-tint); }
+
+/* ideas */
+.ideas { counter-reset: idea; }
+.idea { counter-increment: idea; position: relative; margin: 0; padding: 28px 0 8px; border-top: 1px solid var(--rule); }
+.idea-head { position: relative; outline: none; }
+.idea-head h2 { margin: 0 0 6px; font-size: 26px; line-height: 1.25; padding-right: 40px; }
+.idea-n::before { content: counter(idea); display: block; font: 600 13px/1 var(--sans); color: var(--accent); letter-spacing: .02em; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+.idea.seen .idea-n::after { content: ""; position: absolute; left: 18px; top: 0; width: 9px; height: 5px; border: solid var(--good); border-width: 0 0 2px 2px; transform: rotate(-45deg); margin-top: 1px; }
+.idea-n { position: relative; display: block; }
+.gist { font: 19px/1.5 var(--serif); color: var(--ink-2); margin: 0 0 14px; }
+.idea-meta { display: none; }
+.idea-fold {
+  all: unset; position: absolute; top: 26px; right: 0; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; color: var(--muted);
+}
+.idea-fold::before { content: ""; position: absolute; left: 11px; top: 13px; width: 8px; height: 8px; border: solid currentColor; border-width: 1.6px 1.6px 0 0; transform: rotate(-45deg); }
+.idea-fold:hover { background: var(--tint); color: var(--ink); }
+.idea-fold:focus-visible { outline: 2px solid var(--accent); }
+.idea-body > :first-child { margin-top: 4px; }
+.idea-body { padding-bottom: 20px; }
+
+.z-ready .idea[data-z="1"] .idea-body { display: none; }
+.z-ready .idea[data-z="1"] .idea-fold { display: none; }
+.z-ready .idea[data-z="1"] .idea-head { cursor: pointer; }
+.z-ready .idea[data-z="1"] .idea-meta { display: block; font: 13px/1 var(--sans); color: var(--muted); margin-top: 2px; }
+.z-ready .idea[data-z="1"] .idea-meta::before { content: "Open · " attr(data-min); }
+.z-ready .idea[data-z="1"] .idea-head:hover .idea-meta, .z-ready .idea[data-z="1"] .idea-head:focus-visible .idea-meta { color: var(--accent); }
+.z-ready .idea-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 6px; }
+
+/* Overview: every idea is a card on one screen. */
+@media (min-width: 760px) {
+  .z-ready main.zoom[data-level="1"] .ideas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .z-ready main.zoom[data-level="1"] .idea { border: 1px solid var(--rule); border-radius: 14px; padding: 20px 20px 18px; background: var(--card); transition: border-color .15s, box-shadow .15s; }
+  .z-ready main.zoom[data-level="1"] .idea[data-z="1"]:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); box-shadow: var(--shadow); }
+  .z-ready main.zoom[data-level="1"] .idea:not([data-z="1"]) { grid-column: 1 / -1; padding: 24px 28px 8px; }
+  .z-ready main.zoom[data-level="1"] .idea[data-z="1"] h2 { font-size: 21px; padding-right: 0; }
+  .z-ready main.zoom[data-level="1"] .idea[data-z="1"] .gist { font-size: 16.5px; margin-bottom: 12px; }
+}
+@media (max-width: 759px) {
+  .z-ready main.zoom[data-level="1"] .idea { padding: 20px 0 14px; }
+  .z-ready main.zoom[data-level="1"] .idea[data-z="1"] h2 { font-size: 21px; }
+  .z-ready main.zoom[data-level="1"] .idea[data-z="1"] .gist { font-size: 17px; }
+}
+.z-glossary { border-top: 1px solid var(--rule); margin-top: 24px; padding-top: 8px; }
+.z-ready main.zoom[data-level="1"] .z-glossary { display: none; }
+.z-openq { border-top: 1px solid var(--rule); margin-top: 24px; padding-top: 8px; }
+.z-ready main.zoom[data-level="1"] .z-openq { display: none; }
+/* Sources close a zoom doc at every depth: end matter, like the glossary, but always shown */
+.z-sources { border-top: 1px solid var(--rule); margin-top: 24px; padding-top: 8px; font-size: 15px; }
+.z-sources h2 { font-size: 19px; }
+.z-sources ol, .z-sources ul { padding-left: 1.6em; }
+.z-sources li { margin: 4px 0; overflow-wrap: anywhere; }
+/* Overview shows Sources as one line; Explain and Everything show the list (round 8) */
+.z-src-more { display: none; font: 500 14.5px/1.4 var(--sans); color: var(--accent); background: none; border: 0; padding: 6px 0; cursor: pointer; }
+.z-src-more:hover { text-decoration: underline; }
+.z-ready main.zoom[data-level="1"] .z-sources:not(.open) .z-src-more { display: inline-block; }
+.z-ready main.zoom[data-level="1"] .z-sources:not(.open) > ol, .z-ready main.zoom[data-level="1"] .z-sources:not(.open) > ul { display: none; }
+@media print { .z-src-more { display: none !important; } .z-sources > ol, .z-sources > ul { display: block !important; } }
+
+/* ============================== ::: blocks ============================== */
+.z-head > p { margin: 0; display: inline; }
+[data-note]::before { content: attr(data-note); display: block; font: 13px/1.45 var(--sans); color: var(--warn); margin: 0 0 6px; }
+.z-note { font-size: 14px; color: var(--warn); }
+
+/* deep */
+.z-deep { margin: 18px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.z-deep + .z-deep { margin-top: -19px; }
+.z-deep-toggle {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer;
+  padding: 12px 2px; font: 500 15.5px/1.35 var(--sans); color: var(--ink-2);
+}
+.z-deep-toggle::before {
+  content: ""; flex: none; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0;
+  transform: rotate(-45deg); margin: 0 4px 0 2px; transition: transform .2s;
+}
+.z-deep.open > .z-deep-toggle::before { transform: rotate(45deg); }
+.z-deep-toggle::after { content: "Deeper"; margin-left: auto; font: 500 12px/1 var(--sans); color: var(--muted); letter-spacing: .02em; }
+.z-deep.open > .z-deep-toggle::after { content: "Fold"; }
+.z-deep-toggle:hover { color: var(--ink); }
+.z-deep-toggle:hover::before { border-color: var(--accent); }
+.z-deep-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.z-deep-body { padding: 0 0 14px 22px; }
+.z-deep-body > :last-child { margin-bottom: 0; }
+
+/* buttons inside docs */
+main .z-btn {
+  all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  min-height: 36px; padding: 8px 14px; border-radius: 9px; font: 500 14px/1.1 var(--sans); color: var(--ink-2);
+  border: 1px solid var(--rule); background: var(--card);
+}
+main .z-btn::after { content: attr(data-label); }
+main .z-btn:hover { border-color: var(--muted); color: var(--ink); }
+main .z-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+main .z-btn.primary:hover { filter: brightness(1.08); color: var(--bg); }
+main .z-btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+main .z-btn.quiet:hover { color: var(--ink); }
+main .z-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main .z-btn[hidden] { display: none; }
+
+/* steps */
+.z-steps { margin: 22px 0; padding: 18px 20px 16px; border-radius: 14px; background: var(--tint); }
+.z-steps > .z-head { font: 600 13px/1.3 var(--sans); color: var(--muted); letter-spacing: .02em; margin-bottom: 8px; }
+.z-steps > .z-head::before { content: "Worked example · "; }
+.z-problem > :last-child { margin-bottom: 4px; }
+.z-step-list { list-style: none; counter-reset: step; margin: 12px 0 0; padding: 0; }
+.z-step { counter-increment: step; position: relative; padding: 10px 0 6px 40px; border-top: 1px solid var(--rule); }
+.z-step::before {
+  content: counter(step); position: absolute; left: 0; top: 10px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; font: 600 13px/1 var(--sans); color: var(--muted); border: 1.5px solid var(--rule); background: var(--bg);
+  font-variant-numeric: tabular-nums; transition: background .2s, color .2s, border-color .2s;
+}
+.z-step.done::before { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.z-step.next::before { border-color: var(--accent); color: var(--accent); }
+.z-step h4 { margin: 2px 0 4px; font-weight: 600; }
+.z-ready .z-step:not(.done) h4 { color: var(--muted); cursor: pointer; }
+.z-ready .z-step.next h4 { color: var(--ink); }
+.z-ready .z-step.next h4::after { content: "Try this step yourself, then reveal it"; display: block; font: 400 13.5px/1.4 var(--sans); color: var(--muted); margin-top: 2px; }
+.z-trace > .z-head::before { content: "Trace · "; }
+.z-ready .z-trace .z-step.next h4::after { content: "Next stop: tap to show the code"; }
+.z-step-body > :last-child { margin-bottom: 6px; }
+.z-step-ctl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.z-steps.finished .z-step-ctl { margin-top: 6px; }
+
+/* check */
+.z-check { margin: 22px 0; padding: 16px 20px; border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--rule)); }
+.z-check > .z-head { font: 500 16.5px/1.45 var(--sans); }
+.z-check > .z-head::before { content: "Check yourself"; display: block; font: 600 12.5px/1 var(--sans); color: var(--accent); letter-spacing: .02em; margin-bottom: 8px; }
+.z-check > .z-btn { margin-top: 10px; }
+.z-answer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.z-answer > :last-child { margin-bottom: 0; }
+
+/* formula */
+.z-formula { margin: 22px 0; padding: 18px 22px 14px; border-radius: 14px; border: 1px solid var(--rule); background: var(--card); }
+.z-formula .katex-display { margin: 4px 0 12px; font-size: 1.12em; }
+.z-sayit { font: 17.5px/1.5 var(--serif); color: var(--ink-2); margin: 0 0 12px; }
+.z-sayit::before { content: "In words"; display: block; font: 600 12.5px/1 var(--sans); color: var(--muted); letter-spacing: .02em; margin-bottom: 6px; }
+.z-numbers::before { content: "With numbers"; display: block; font: 600 12.5px/1 var(--sans); color: var(--muted); letter-spacing: .02em; margin-bottom: 4px; }
+.z-numbers .katex-display { margin: 2px 0 8px; font-size: 1em; }
+.z-legend { list-style: none; margin: 4px 0 8px; padding: 0; border-top: 1px solid var(--rule); }
+.z-legend li { display: grid; grid-template-columns: minmax(3.2em, auto) 1fr; gap: 14px; align-items: baseline; padding: 7px 8px; margin: 0 -8px; border-radius: 8px; border-bottom: 1px solid var(--rule); transition: background .15s; }
+.z-legend li[data-v] { cursor: pointer; }
+.z-legend li.lit { background: var(--accent-tint); }
+.z-legend li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.z-legend .sym { text-align: center; white-space: nowrap; }
+.z-legend .def { color: var(--ink-2); font-size: 15.5px; }
+.z-legend .def em { color: var(--muted); font-style: normal; } /* round 11: a long example wraps (it ran a phone page sideways); a number and its unit stay together */
+.zv { border-radius: 4px; transition: background .15s, color .15s; padding: 0 1px; }
+.zv.lit { background: var(--accent-tint); color: var(--accent); box-shadow: 0 2px 0 0 var(--accent); }
+
+/* live code from the repo */
+figure.z-code { position: relative; margin: 18px 0; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; background: var(--tint); }
+figure.z-code figcaption {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 8px 12px;
+  text-align: left; font: 12.5px/1.3 var(--mono); color: var(--muted); border-bottom: 1px solid var(--rule); background: var(--card);
+}
+figure.z-code figcaption > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.z-live { flex: none; font: 600 11px/1 var(--sans); color: var(--good); letter-spacing: .03em; display: inline-flex; align-items: center; gap: 5px; }
+.z-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+figure.z-code pre { margin: 0; border-radius: 0; display: block; padding: 8px 0 10px; background: none; font-size: 13px; overflow: visible; }
+figure.z-code pre.has-copy { position: static; padding-right: 12px; }
+figure.z-code pre .copy { top: 5px; right: 8px; padding: 4px 7px; }
+figure.z-code figcaption { padding-right: 70px; }
+figure.z-code pre code { display: block; min-width: 0; white-space: normal; }
+.gutter { flex: none; display: flex; flex-direction: column; text-align: right; min-width: 3.2em; padding-right: 2px; color: var(--muted); opacity: .6; user-select: none; }
+.gutter i { font-style: normal; counter-increment: ln; }
+.gutter i::before { content: counter(ln); }
+.z-more-lines { display: block; padding: 6px 12px 8px; font: 12.5px/1.3 var(--sans); color: var(--muted); border-top: 1px dashed var(--rule); }
+.z-code-missing { margin: 18px 0; padding: 10px 14px; border-left: 2px solid var(--warn); }
+
+/* terms */
+dfn.z-term { font-style: normal; text-decoration: underline dotted color-mix(in srgb, var(--accent) 60%, transparent); text-underline-offset: 4px; text-decoration-thickness: 1.5px; cursor: help; }
+dfn.z-term:hover, dfn.z-term:focus-visible { color: var(--accent); outline: none; }
+dfn.z-term.nodef { text-decoration: none; cursor: auto; }
+.z-pop {
+  position: fixed; z-index: 40; padding: 12px 14px; border-radius: 12px; background: var(--card); color: var(--ink);
+  border: 1px solid var(--rule); box-shadow: var(--shadow); font: 14.5px/1.5 var(--sans);
+}
+.z-pop b { display: block; font: 600 13px/1.3 var(--sans); color: var(--accent); margin-bottom: 3px; }
+.z-pop p { margin: 0; }
+.z-terms ul { list-style: none; padding: 0; }
+.z-terms li { padding: 6px 0; border-bottom: 1px solid var(--rule); }
+
+/* map sheet and mini-map */
+.z-sheet { position: fixed; inset: 0; z-index: 45; background: rgb(0 0 0 / 0.36); display: grid; place-items: center; padding: 16px; }
+.z-sheet[hidden] { display: none; }
+.z-sheet-box { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--bg); border-radius: 18px; border: 1px solid var(--rule); box-shadow: var(--shadow); padding: 14px 18px 18px; }
+.z-sheet-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.z-sheet-t { font: 20px/1.2 var(--serif); }
+.z-x { all: unset; cursor: pointer; font: 500 13px/1 var(--sans); color: var(--muted); padding: 8px 10px; border-radius: 8px; }
+.z-x:hover { background: var(--tint); color: var(--ink); }
+.z-x:focus-visible { outline: 2px solid var(--accent); }
+.z-sheet-map svg, .z-mini-map svg { display: block; width: 100%; height: auto; color: var(--ink); }
+.z-idx { list-style: none; margin: 10px 0 0; padding: 0; counter-reset: zi; }
+.z-idx li { padding: 0; counter-increment: zi; }
+.z-idx a { display: flex; align-items: baseline; gap: 10px; padding: 7px 8px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font: 14.5px/1.35 var(--sans); }
+.z-idx a::before { content: counter(zi); font: 600 12px/1 var(--sans); color: var(--muted); min-width: 1em; font-variant-numeric: tabular-nums; }
+.z-idx a:hover { background: var(--tint); color: var(--ink); }
+.z-idx .dot { order: 3; margin-left: auto; flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--rule); align-self: center; }
+.z-idx li.seen .dot { background: var(--good); border-color: var(--good); }
+.z-idx li.here a { color: var(--ink); background: var(--accent-tint); }
+.z-idx li.here a::before { color: var(--accent); }
+.z-mini { position: fixed; top: 96px; z-index: 15; display: none; max-height: calc(100vh - 120px); overflow: auto; }
+.z-mini.on { display: block; }
+.z-mini .z-idx a { font-size: 13px; padding: 5px 6px; }
+.z-mini-map { margin-bottom: 6px; opacity: .95; }
+html.z-sheet-open { overflow: hidden; }
+
+/* motion */
+@keyframes z-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.z-enter { animation: z-in .32s cubic-bezier(.2, .7, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .z-enter { animation: none; }
+  .z-bar, .z-step::before, .z-seg-b, .z-deep-toggle::before, .zv, .z-legend li, .doc-rail * { transition: none; }
+}
+
+/* A plain doc's outline: headings and first paragraphs only. */
+.z-ready.z-outline main.plain > :not([data-ol]) { display: none; }
+.z-ol-more { display: none; margin: -2px 0 14px; }
+.z-ready.z-outline main.plain > .z-ol-more { display: block; }
+main .z-ol-more button { border: 0; background: none; padding: 4px 0; font: 14px/1.4 var(--sans); color: var(--accent); cursor: pointer; }
+main .z-ol-more button::after { content: " ›"; }
+@media print { .z-ol-more { display: none !important; } }
+.z-ready.z-outline main.plain > h2, .z-ready.z-outline main.plain > h3 { cursor: pointer; }
+.z-ready.z-outline main.plain > h2:hover, .z-ready.z-outline main.plain > h3:hover { color: var(--accent); }
+.z-ready.z-outline main.plain > h3 { margin: 0.5em 0 0.2em; font-size: 16.5px; font-family: var(--sans); color: var(--ink-2); padding-left: 16px; }
 
 @media (max-width: 600px) {
-  :root { --gutter: 20px; }
-  main { margin-top: 64px; }
+  :root { --gutter: 18px; }
+  main { margin-top: 56px; }
   h1 { font-size: 28px; }
+  main.zoom { font-size: 16.5px; }
+  main.zoom > h1 { font-size: 31px; }
+  main.zoom .z-intro > p:first-child { font-size: 19px; }
+  .idea-head h2 { font-size: 23px; }
+  .gist { font-size: 17.5px; }
+  .z-steps, .z-formula, .z-check { padding-left: 14px; padding-right: 14px; margin-left: -4px; margin-right: -4px; }
+  .z-deep-body { padding-left: 4px; }
+  .z-step { padding-left: 36px; }
 }
 @media print {
-  .doc-rail { display: none; }
+  .doc-rail, .z-bar, .z-mini, .z-sheet { display: none !important; }
   main { margin: 0 auto; }
+  .idea-body, .z-deep-body, .z-step-body, .z-answer, .idea-body[hidden] { display: block !important; }
+  .z-ready.z-outline main.plain > :not(.z-ol-more) { display: revert !important; }
+  /* round 10: paper has every level open, so a "Show …" line points at nothing */
+  .z-ready.z-outline main.plain > .z-ol-more, main .z-ol-more { display: none !important; }
+}
+html.z-print .idea-body, html.z-print .z-deep-body[hidden], html.z-print .z-step-body[hidden], html.z-print .z-answer[hidden] { display: block !important; }
+
+/* =====================================================================================
+   Merged kit additions: the chapter track, plain view, interactive figures (figure.js),
+   graded checks, primers and "explain again" (tutor.js).
+   ===================================================================================== */
+:root { --alt: #7a4fc4; --hl: color-mix(in srgb, var(--accent) 16%, transparent); --warn-tint: #fbeeed; --lift: 0 6px 24px rgb(0 0 0 / 0.10); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --alt: #e08ee8; --warn-tint: #2a1513; --lift: 0 6px 24px rgb(0 0 0 / 0.5); } }
+:root[data-theme="dark"] { --alt: #e08ee8; --warn-tint: #2a1513; --lift: 0 6px 24px rgb(0 0 0 / 0.5); }
+
+/* ---------- the chapter track under the bar: one segment per idea ---------- */
+.z-track { display: flex; gap: 3px; max-width: calc(var(--zmeasure, 700px) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 6px; }
+.z-track span { flex: 1; height: 3px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+.z-track i { display: block; height: 100%; width: 0; background: color-mix(in srgb, var(--accent) 55%, var(--rule)); transition: width .2s linear; }
+.z-track span.now i { background: var(--accent); }
+.z-track span.seen i { background: var(--good); }
+.z-here { flex: 1; min-width: 0; font: 500 13.5px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+@media (max-width: 719px) {
+  .z-here { display: none; }
+  .z-track { padding: 0 8px 6px; }
+}
+/* The mini-map on wide screens is the numbered list with read marks; the drawn map stays in the page. */
+.z-mini-map { display: none; }
+.z-mini .z-idx a { font-size: 14px; line-height: 1.35; padding: 6px 8px; }
+
+/* ---------- plain view (also what print uses) ---------- */
+.z-sheet-views { display: flex; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
+html.z-plain .z-bar, html.z-plain .z-mini, html.z-plain .t-gut, html.z-plain .idea-fold, html.z-plain .idea-meta { display: none !important; }
+html.z-plain main .idea-body, html.z-plain main [hidden]:not(template):not(button):not(.t-ui):not(.xp-fallback):not(.xp-error):not(.xp-restored) { display: block !important; }
+html.z-plain figure.xp .xp-body, html.z-plain figure.xp .xp-steps, html.z-plain figure.xp .xp-controls { display: none; }
+html.z-plain figure.xp:not(:has(.xp-frames)) .xp-body { display: grid; }
+html.z-plain main { margin-top: 24px; }
+.z-plain-exit { position: fixed; top: 12px; left: 12px; z-index: 30; font: 500 13px/1 var(--sans); color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: 9px 12px; cursor: pointer; box-shadow: var(--shadow); }
+.xp-frames { display: grid; gap: 18px; }
+.xp-frame .xp-stage { height: var(--h); }
+.xp-frame .xp-handle { display: none; }
+.xp-framecap { margin: 8px 2px 0; font-size: 15px; line-height: 1.5; }
+.xp-framecap > span:first-child { display: inline-block; min-width: 1.6em; margin-right: 6px; font: 600 13px/1 var(--sans); color: var(--accent); }
+@media print {
+  .t-gut, .t-tools, .t-resume, .t-primers, .z-plain-exit { display: none !important; }
+  figure.xp { break-inside: avoid; }
+  figure.xp .xp-steps, figure.xp .xp-controls { display: none !important; }
+  figure.xp:has(.xp-frames) .xp-body { display: none !important; }
+  .xp-frame { break-inside: avoid; }
+}
+
+/* ---------- interactive figures ---------- */
+figure.xp {
+  width: min(var(--wide), 100vw - 2 * var(--gutter));
+  margin: 28px 0 28px calc((100% - min(var(--wide), 100vw - 2 * var(--gutter))) / 2);
+  background: var(--card); border: 1px solid var(--rule); border-radius: 14px;
+  padding: 14px 18px 12px; position: relative; outline: none;
+}
+main.zoom figure.xp { width: auto; margin-left: -8px; margin-right: -8px; }
+figure.xp:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.xp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.xp-title { font: 400 18px/1.35 var(--serif); margin: 2px 0 10px; text-wrap: balance; }
+.xp-restored { font: 13px/1.3 var(--sans); color: var(--accent); background: var(--accent-tint); border: 0; border-radius: 6px; padding: 5px 9px; cursor: pointer; white-space: nowrap; }
+.xp-fallback .xp-note { font-size: 13.5px; color: var(--muted); }
+.xp-fallback .xp-cap { color: var(--muted); font-size: 14px; }
+.xp-fb-steps { font-size: 15px; }
+.xp-error { margin: 8px 0; font-size: 14px; color: var(--warn); }
+figure.xp.broken .xp-fallback { display: block !important; }
+.xp-body { display: grid; gap: 14px; }
+@media (min-width: 980px) { main:not(.zoom) .xp-body.has-code:not(.stack) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; } }
+.xp-stage { position: relative; height: var(--h, 280px); min-width: 0; overflow: hidden; border-radius: 6px; }
+@media (max-width: 600px) { .xp-stage { height: var(--hp, var(--h, 280px)); } figure.xp { padding: 12px 12px 10px; border-radius: 12px; } main.zoom figure.xp { margin-left: -6px; margin-right: -6px; } }
+.xp-svg { display: block; position: absolute; inset: 0; overflow: hidden; color: var(--ink); font-family: var(--sans); }
+.xp-overlay { position: absolute; inset: 0; pointer-events: none; }
+.xp-svg .accent, .xp-overlay .accent { color: var(--accent); }
+.xp-svg .warn, .xp-overlay .warn { color: var(--warn); }
+.xp-svg .good, .xp-overlay .good { color: var(--good); }
+.xp-svg .alt, .xp-overlay .alt { color: var(--alt); }
+.xp-svg .muted, .xp-overlay .muted { color: var(--muted); }
+.xp-axis { stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
+.xp-grid { stroke: var(--rule); stroke-width: 1; }
+.xp-tick { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.xp-line, .xp-path, .xp-shape, .xp-arrow line { stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.xp-arrow .head { fill: currentColor; stroke: none; }
+.xp-svg [data-fill="1"] { fill: currentColor; }
+.xp-svg [data-fill="tint"] { fill: currentColor; fill-opacity: 0.14; }
+/* round 12: a tinted track (an empty place the steps fill) is a soft shape with no frame; a class or w: brings the frame back */
+.xp-svg rect[data-fill="tint"]:not([class*=" "]):not([stroke-width]) { stroke: none; }
+.xp-svg [data-fill="bg"] { fill: var(--card); }
+/* round 12: theme-fixed fills for real objects (white keys stay white and black keys black in dark mode) */
+:root { --paper: #fbfaf6; --paper-ink: #1d1c1a; --paper-edge: #8f8a80; }
+.xp-svg [data-fill="paper"] { fill: var(--paper); stroke: var(--paper-edge); }
+.xp-svg [data-fill="ink"] { fill: var(--paper-ink); stroke: var(--paper-edge); }
+.xp-svg [data-fill="paper"].on, .xp-svg [data-fill="ink"].on { fill: var(--accent); }
+.xp-svg .xp-path[data-fill="1"] { fill-opacity: 0.16; }
+.xp-pose { fill: currentColor; stroke: var(--card); stroke-width: 1.2; }
+.xp-box { stroke-width: 1.2; stroke: color-mix(in srgb, var(--muted) 60%, transparent); }
+.xp-box.accent { stroke: var(--accent); }
+.xp-box.warn { stroke: var(--warn); } .xp-box.good { stroke: var(--good); } .xp-box.alt { stroke: var(--alt); }
+.xp-boxlab.dim { opacity: 1; }
+/* round 15: a dimmed card on the page ground keeps a solid fill (only its outline dims), so a card that slides over
+   another never shows both; the card that travels furthest rides on top with its own ground under its words */
+.xp-box.dim[data-fill="bg"] { stroke-opacity: .45; }
+/* round 16: a keyed card with a tinted fill is opaque (the tint over the card ground), so a card that passes over
+   another hides it */
+.xp-svg rect.xp-box[data-key][data-fill="tint"] { fill: color-mix(in srgb, currentColor 14%, var(--card)); fill-opacity: 1; }
+.xp-overlay > .xp-boxlab.xp-travel { z-index: 3; }
+/* round 19: the rider's ground spreads sideways only, so the card's top and bottom outline show all the way */
+.xp-overlay > .xp-boxlab.xp-travel .t { background: var(--card); border-radius: 4px; box-shadow: 3px 0 0 var(--card), -3px 0 0 var(--card); padding-block: 1px; margin-block: -1px; }
+/* round 16: a lit card's ground is its own tint, so the words ride on the card's colour */
+.xp-overlay > .xp-boxlab.on.xp-travel .t { --g: color-mix(in srgb, var(--accent) 14%, var(--card)); background: var(--g); box-shadow: 3px 0 0 var(--g), -3px 0 0 var(--g); }   /* round 8: a dimmed box dims its outline and fill, never its words (they keep 4.5:1) */
+.xp-boxlab.dim .t, .xp-boxlab.dim .s { color: var(--muted); }
+.xp-box.clickable { cursor: pointer; }
+.xp-box.on { stroke-width: 2; stroke: var(--accent); }
+.xp-handle { cursor: grab; touch-action: none; outline: none; }
+.dragging .xp-handle, .dragging .xp-svg { cursor: grabbing; }
+.xp-handle .hit { fill: transparent; stroke: none; }
+.xp-handle .halo { fill: currentColor; opacity: 0.16; stroke: none; transition: opacity .15s; }
+.xp-handle:hover .halo, .xp-handle:focus-visible .halo { opacity: 0.34; }
+.xp-handle .knob { fill: currentColor; stroke: var(--card); stroke-width: 2; }
+.xp-handle.ghost .knob { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.75; }
+.xp-handle.ghost .halo { opacity: 0.08; }
+.xp-overlay > div { position: absolute; white-space: nowrap; font-size: 14px; line-height: 1.25; color: var(--ink); }
+.xp-overlay .small { font-size: 13px; }
+.xp-overlay .bold { font-weight: 600; }
+.xp-overlay .xp-axlabel { color: var(--muted); font-size: 13px; }
+.xp-overlay [data-link] { pointer-events: auto; }
+.xp-boxlab { text-align: center; white-space: normal !important; pointer-events: none; }
+.xp-boxlab .t { display: block; font-weight: 500; font-size: 14px; }
+.xp-boxlab.stack .n { display: block; margin: 0 0 1px; }
+.xp-boxlab .s { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.xp-boxlab.on .t { color: var(--accent); }
+.xp-overlay .katex { font-size: 1em; }
+.xp-steps { margin: 10px 0 4px; }
+.xp-stepbar { display: flex; align-items: center; gap: 8px; }
+.xp-stepbar button {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; min-width: 36px; justify-content: center;
+  font: 500 14px/1 var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; padding: 0 10px; cursor: pointer;
+}
+.xp-stepbar button:hover:not(:disabled) { border-color: var(--muted); }
+.xp-stepbar button:disabled { opacity: 0.4; cursor: default; }
+.xp-stepbar button svg { width: 15px; height: 15px; }
+.xp-stepbar .xp-next { background: var(--accent); border-color: var(--accent); color: var(--bg); padding: 0 12px 0 8px; flex-direction: row-reverse; }
+.xp-dots { display: flex; gap: 4px; flex: 1; min-width: 0; height: 36px; align-items: center; cursor: pointer; touch-action: none; }
+.xp-dots .xp-dot { flex: 1; min-width: 0; height: 4px; border-radius: 2px; background: var(--rule); }
+.xp-dots .xp-dot.done { background: color-mix(in srgb, var(--accent) 45%, var(--rule)); }
+.xp-dots .xp-dot.on { background: var(--accent); height: 6px; }
+.xp-count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xp-stepcap { margin: 10px 2px 2px; font-size: 16px; line-height: 1.55; min-height: 3em; }
+.xp-stepcap.in { animation: xp-in .28s ease-out; }
+@keyframes xp-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.xp-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 28px; margin: 12px 0 4px; }
+.xp-ctl { display: grid; grid-template-columns: minmax(84px, 42%) minmax(0, 1fr) 3.6em; align-items: center; gap: 10px; min-height: 40px; font-size: 14.5px; }
+.xp-lab2 { color: var(--muted); line-height: 1.25; }
+.xp-val { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+.xp-number { grid-template-columns: minmax(84px, 1fr) 7em; }
+.xp-number input { font: 15px/1.2 var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 7px; padding: 7px 8px; width: 100%; font-variant-numeric: tabular-nums; }
+.xp-number input:focus { outline: none; border-color: var(--accent); }
+.xp-toggle { grid-template-columns: auto 1fr; cursor: pointer; }
+.xp-toggle input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.xp-toggle .xp-lab2 { color: var(--ink); white-space: normal; }
+.xp-choice { grid-template-columns: auto minmax(0, 1fr); grid-column: 1 / -1; }
+.xp-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.xp-choice.xp-long { grid-template-columns: minmax(0, 1fr); gap: 6px; }   /* round 12: a long name sits above its buttons */
+main .xp-seg button, main .xp-button button { font: 500 13.5px/1 var(--sans); color: var(--muted); background: var(--bg); border: 1px solid var(--rule); border-radius: 7px; padding: 9px 11px; cursor: pointer; }
+main .xp-seg button.on { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.xp-button { grid-template-columns: auto; justify-items: start; }
+/* round 12: the play button: a triangle that turns to a square while the sound plays */
+main .xp-sound button { display: inline-flex; align-items: center; gap: 7px; }
+main .xp-sound button svg { width: 13px; height: 13px; flex: none; color: var(--accent); }
+main .xp-sound button .st, main .xp-sound button.playing .pl { display: none; }
+main .xp-sound button.playing .st { display: inline; }
+main .xp-sound button.playing { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+@media print { .xp-sound { display: none !important; } }
+main .xp-button button { color: var(--ink); }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: none; margin: 0; cursor: pointer; touch-action: pan-y; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--rule); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--rule); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--accent); }
+input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); }
+input[type=range]:focus-visible { outline: none; }
+input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--hl), 0 0 0 1px var(--accent); }
+/* round 10: the note under a number box whose typed value is outside the figure's range */
+.xp-clamp { grid-column: 1 / -1; font: 13px/1.35 var(--sans); color: var(--warn, #c0392b); margin-top: 2px; }
+/* round 10: the reader's own numbers above the stage's steps: on a phone two boxes share a row, label over box */
+@media (max-width: 600px) { .xp-own:has(> .xp-number + .xp-number) { grid-template-columns: 1fr 1fr; gap: 6px 14px; } .xp-own:has(> .xp-number + .xp-number) > .xp-number { grid-template-columns: minmax(0, 1fr); align-content: end; } }
+@media (max-width: 600px) { .xp-controls { grid-template-columns: 1fr; } .xp-slider { grid-template-columns: minmax(80px, 36%) minmax(0, 1fr) 3.4em; } .xp-number { grid-template-columns: minmax(0, 1fr) 7em; } .xp-choice { grid-template-columns: 1fr; gap: 4px; } }
+.xp-show { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 10px 0 2px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.xp-show > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; max-width: 100%; }
+.xp-show dt { font-size: 13.5px; color: var(--muted); }
+.xp-show dd { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+figure.xp figcaption.xp-cap, .xp-stepcap, .xp-lab2 { overflow-wrap: anywhere; }
+figure.xp figcaption.xp-cap { text-align: left; margin-top: 10px; font-size: 14.5px; }
+/* Code inside a figure: read live from the repo; the current lines lit, the rest dimmed. Long lines
+   scroll inside the panel (never wrap), so line numbers always match the file. */
+.xp-code { min-width: 0; border: 1px solid var(--rule); border-radius: 10px; background: var(--bg); overflow: hidden; }
+.xp-codehead { display: flex; justify-content: space-between; gap: 8px; font: 12.5px/1 var(--mono); color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--rule); }
+.xp-codehead > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xp-gone { color: var(--warn); font-family: var(--sans); }
+.xp-pre { margin: 0; padding: 6px 0; max-height: 360px; overflow: auto; background: none; border-radius: 0; font: 13px/1.6 var(--mono); }
+.xp-code.dim .ln:not(.on) { opacity: 1; }   /* unlit lines keep full ink (grey comments would drop under 4.5 : 1); the lit lines stand out by their tint and bar */
+.xp-pre .ln.on { background: var(--hl); border-left-color: var(--accent); }
+/* Live values in the text follow the figure or check they belong to. */
+.xv { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 500; }
+.xm-d { display: block; margin: 12px 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+/* Hover links (tap on a phone): one name ties words, formula parts and figure parts together. */
+span.xl[data-link] { border-bottom: 1.5px dotted color-mix(in srgb, var(--accent) 70%, transparent); cursor: help; }
+.xl.lit:not(g):not(line):not(path):not(circle):not(rect):not(ellipse):not(polygon), .katex .lit { background: var(--hl); border-radius: 3px; box-shadow: 0 0 0 2px var(--hl); }
+main.xl-active figure.xp.xl-has .xp-svg > :not(.lit):not(.xp-axis):not(.xp-tick):not(.xp-handle) { opacity: 0.25; transition: opacity .15s; }
+.xp-svg .lit { stroke-width: 3.4; }
+.xp-ctl.lit .xp-lab2 { color: var(--ink); }
+
+/* ---------- graded checks: the same card as a plain check ---------- */
+.t-check { margin: 22px 0; padding: 16px 20px; border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--rule)); transition: border-color .2s; }
+.t-kicker { margin: 0 0 8px; font: 600 12.5px/1 var(--sans); color: var(--accent); letter-spacing: .02em; }
+.t-check .t-ask { font-size: 16.5px; }
+.t-check .t-ask > :last-child { margin-bottom: 10px; }
+.t-check.is-right { border-style: solid; border-color: color-mix(in srgb, var(--good) 60%, var(--rule)); }
+.t-check.is-wrong { border-style: solid; border-color: color-mix(in srgb, var(--warn) 50%, var(--rule)); }
+.t-check.was-right .t-kicker::after { content: " · you got this before"; font-weight: 400; color: var(--good); letter-spacing: 0; }
+.t-check details.t-reveal { margin: 10px 0 0; }
+.t-check details.t-reveal > summary { font-size: 14.5px; }
+.t-check .t-key > :last-child { margin-bottom: 0; }
+.t-flash { animation: t-flash .7s ease-out; }
+@keyframes t-flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+.t-answer { display: flex; gap: 8px; margin: 4px 0 0; }
+.t-answer input, .t-answer textarea, .t-say input { flex: 1; min-width: 0; font: 16px/1.4 var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 8px; padding: 9px 11px; }
+.t-answer input:focus, .t-answer textarea:focus, .t-say input:focus { outline: none; border-color: var(--accent); }
+.t-answer.open { display: block; }
+.t-answer textarea { width: 100%; resize: vertical; min-height: 76px; }
+.t-answer-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+main button.t-go, .t-go { font: 600 14px/1 var(--sans); color: var(--bg); background: var(--ink); border: 1px solid var(--ink); border-radius: 8px; padding: 10px 15px; cursor: pointer; white-space: nowrap; }
+main button.t-go:hover { color: var(--bg); opacity: .88; border-color: var(--ink); }
+main button.t-go:disabled { opacity: .5; cursor: default; }
+.t-fb { margin-top: 10px; }
+.t-fb:empty { display: none; }
+.t-verdict { margin: 0 0 6px; font-weight: 600; }
+.t-verdict.right { color: var(--good); }
+.t-verdict.wrong { color: var(--warn); }
+.t-verdict.partly { color: var(--accent); }
+.t-verdict.pending { color: var(--muted); font-weight: 400; }
+.t-fb-more, .t-miss { font-size: 15.5px; }
+.t-fb-more > :last-child, .t-miss > :last-child { margin-bottom: 4px; }
+.t-miss { margin-top: 10px; padding: 8px 12px; background: var(--warn-tint); border-radius: 8px; }
+.t-hint-h { margin: 8px 0 2px; font: 600 12.5px/1.4 var(--sans); color: var(--muted); }
+.t-check-foot { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+.t-self { display: flex; gap: 16px; }
+.t-small { font-size: 14px; color: var(--muted); }
+.t-hidden { display: none !important; }
+main button.t-act, button.t-act { font: 500 14px/1.3 var(--sans); color: var(--accent); background: none; border: 0; padding: 6px 0; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 3px; }
+main button.t-act:hover, button.t-act:hover { color: var(--accent); text-decoration-color: var(--accent); }
+main button.t-act:disabled { color: var(--muted); cursor: default; }
+
+/* ---------- explain again: a quiet button in the margin, a row of choices under the block ---------- */
+.t-focus { background: color-mix(in srgb, var(--accent-tint) 70%, transparent); border-radius: 6px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-tint) 70%, transparent); }
+.t-gut { position: absolute; z-index: 20; width: 28px; height: 28px; padding: 6px; border-radius: 50%; border: 1px solid var(--rule); background: var(--bg); color: var(--muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s, color .12s; }
+.t-gut.on { opacity: 1; pointer-events: auto; }
+.t-gut:hover, .t-gut:focus-visible { color: var(--accent); border-color: var(--accent); }
+.t-gut svg { display: block; width: 100%; height: 100%; }
+.t-tools { margin: 8px 0 18px; }
+.t-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.t-chips-h { font: 600 12.5px/1 var(--sans); color: var(--muted); margin-right: 4px; }
+main .t-chip, .t-chip { font: 500 14px/1 var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 999px; padding: 9px 13px; cursor: pointer; position: relative; }
+.t-chip:hover { border-color: var(--muted); }
+main .t-chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
+.t-chip.ready::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+main .t-chip.lost { color: var(--warn); }
+main .t-chip.lost.on { border-color: var(--warn); background: var(--warn-tint); }
+main .t-x, .t-x { width: 32px; height: 32px; padding: 8px; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 50%; margin-left: auto; }
+.t-x:hover { color: var(--ink); background: var(--tint); }
+.t-x svg { display: block; width: 100%; height: 100%; }
+.t-out { margin-top: 10px; padding: 2px 0 2px 16px; border-left: 2px solid var(--accent); }
+.t-out-h { margin: 0 0 6px; font: 600 12.5px/1.4 var(--sans); color: var(--muted); }
+.t-out-body > :last-child { margin-bottom: 4px; }
+figure.t-drawn { margin: 10px 0; }
+figure.t-drawn svg { display: block; max-width: min(100%, 460px); height: auto; color: var(--ink); }
+figure.t-drawn svg .muted { color: var(--muted); }
+figure.t-drawn svg .accent { color: var(--accent); }
+figure.t-drawn svg .warn { color: var(--warn); }
+.t-out-act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 4px; }
+.t-by { font-size: 13px; color: var(--muted); }
+.t-wait { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 4px; }
+.t-wait span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: t-dot 1s infinite ease-in-out; }
+.t-wait span:nth-child(2) { animation-delay: .15s; } .t-wait span:nth-child(3) { animation-delay: .3s; margin-right: 4px; }
+@keyframes t-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+.t-off { color: var(--muted); font-size: 14.5px; }
+.t-needs { font-size: 15px; color: var(--muted); }
+.t-defs { font-size: 15px; margin: 8px 0; }
+.t-defs dt { font-weight: 600; } .t-defs dd { margin: 0 0 6px; }
+details.t-fallback { margin: 6px 0; }
+.t-say { display: flex; gap: 10px; width: 100%; align-items: center; }
+.t-ref { margin: 8px 0; }
+.t-why { font-size: 14px; color: var(--muted); margin: 4px 0 0; }
+.t-replaced { display: none !important; }
+.t-kept { margin: 0 0 0.8em; padding: 2px 0 2px 16px; border-left: 2px solid var(--good); }
+.t-kept-h { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 4px; font: 13px/1.4 var(--sans); color: var(--muted); }
+.t-kept-h span { font-weight: 600; color: var(--good); }
+main .t-kept-h button { font: 13px/1.4 var(--sans); color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.t-kept-body > :last-child { margin-bottom: 0; }
+/* A prepared second explanation: folded with no script; the tutor takes it over when it runs. */
+details.t-alt-src > summary { font-size: 14px; }
+
+/* ---------- "Do you remember …?" ---------- */
+.t-primers { margin: 22px 0 6px; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
+.t-primers-h { margin: 0 0 6px; font: 600 12.5px/1.3 var(--sans); color: var(--muted); letter-spacing: .02em; }
+.t-primer { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 6px 0; font-size: 16px; }
+.t-primer + .t-primer { border-top: 1px solid var(--rule); }
+.t-seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; flex: none; }
+main .t-seg button { border: 0; border-radius: 0; padding: 9px 14px; font: 500 14px/1 var(--sans); color: var(--muted); background: var(--bg); }
+main .t-seg button + button { border-left: 1px solid var(--rule); }
+main .t-seg button.on { color: var(--ink); background: var(--accent-tint); }
+.t-primed { margin: 0 0 10px; font: 13.5px/1.4 var(--sans); color: var(--accent); }
+
+/* ---------- continue where you stopped ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .t-flash, .xp-stepcap.in { animation: none; }
+  .t-wait span { animation: none; opacity: .6; }
+  .t-gut, .t-check, .t-resume, .xp-pre .ln, .xp-handle .halo, .z-track i, main.xl-active figure.xp .xp-svg > * { transition: none; }
+}
+.z-bar { display: flex; flex-direction: column; }
+.z-track { order: 2; width: 100%; }
+html.z-zoomdoc .z-bar-in { width: 100%; }
+
+/* =====================================================================================
+   Round 1. One control system, three box looks, chrome that never covers the page,
+   code and formulas that fit a phone, and the doc's stage.
+   ===================================================================================== */
+:root { --ctl-h: 40px; --ctl-r: 8px; }
+@media (max-width: 719px), (pointer: coarse) { :root { --ctl-h: 44px; } }
+
+/* ---------- the comment toolbar and the page's own bar never share a spot ---------- */
+az-annotate { --az-top: 8px; }
+@media (min-width: 720px) and (max-width: 1039px) { html.z-has-bar .z-bar-in { padding-right: 136px; } }
+@media (max-width: 719px) {
+  az-annotate { --az-top: 12px; --az-right: 12px; }
+  main, html.z-has-bar main { margin-top: 68px; }       /* the title starts below the toolbar */
+}
+
+/* ---------- controls: four kinds, one size, one radius ---------- */
+/* 1. primary (one per group): Next, Check, Show step */
+main .z-btn, .z-btn, main button.t-go, .t-go, .xp-stepbar button, main .xp-button button, .t-check details.t-reveal > summary, .z-map-b {
+  all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--ctl-h); min-width: var(--ctl-h); padding: 0 14px; border-radius: var(--ctl-r);
+  font: 500 14px/1.1 var(--sans); color: var(--ink-2); background: var(--card); border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--rule)); white-space: nowrap;
+}
+main .z-btn:hover, .z-btn:hover, .xp-stepbar button:hover:not(:disabled), main .xp-button button:hover, .t-check details.t-reveal > summary:hover, .z-map-b:hover { border-color: var(--muted); color: var(--ink); }
+main .z-btn.primary, main button.t-go, .t-go, .xp-stepbar .xp-next { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+main .z-btn.primary:hover, main button.t-go:hover, .xp-stepbar .xp-next:hover:not(:disabled) { filter: brightness(1.08); color: var(--bg); border-color: var(--accent); opacity: 1; }
+main .z-btn:focus-visible, .z-btn:focus-visible, .t-go:focus-visible, .xp-stepbar button:focus-visible, .t-check details.t-reveal > summary:focus-visible, .z-map-b:focus-visible, main .xp-seg button:focus-visible, .t-chip:focus-visible, main .t-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main .z-btn[hidden], .z-btn[hidden] { display: none; }
+.xp-stepbar button:disabled, main button.t-go:disabled { opacity: 0.4; cursor: default; }
+.xp-stepbar button { padding: 0 10px; height: var(--ctl-h); }
+.xp-stepbar .xp-next { padding: 0 14px 0 10px; flex-direction: row-reverse; }
+.xp-stepbar button svg { width: 15px; height: 15px; }
+.xp-dots { height: var(--ctl-h); }
+/* 2. one way to reveal an answer: a secondary button that goes away once the answer shows */
+.t-check details.t-reveal > summary { list-style: none; }
+.t-check details.t-reveal > summary::-webkit-details-marker { display: none; }
+.t-check details.t-reveal[open] > summary { display: none; }
+.t-check details.t-reveal[open] > .t-key { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
+/* 3. quiet text actions */
+main .z-btn.quiet, .z-btn.quiet { border-color: transparent; background: none; color: var(--muted); padding: 0 8px; }
+main .z-btn.quiet:hover, .z-btn.quiet:hover { color: var(--ink); border-color: transparent; }
+.z-sheet-views .z-btn { border-color: color-mix(in srgb, var(--muted) 45%, var(--rule)); background: var(--card); color: var(--ink-2); padding: 0 14px; }
+main button.t-act, button.t-act { min-height: 32px; }
+/* 4. choice chips: every "pick one" looks the same; the pick has the accent border */
+main .xp-seg button, main .t-seg button, main .t-chip, .t-chip {
+  min-height: var(--ctl-h); padding: 0 13px; border-radius: var(--ctl-r); font: 500 14px/1.1 var(--sans);
+  color: var(--ink-2); background: var(--card); border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--rule)); cursor: pointer; box-shadow: none;
+}
+main .xp-seg button.on, main .t-seg button.on, main .t-chip.on { color: var(--ink); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-tint); }
+.t-seg { border: 0; border-radius: 0; overflow: visible; gap: 6px; }
+main .t-seg button + button { border-left: 1px solid color-mix(in srgb, var(--muted) 45%, var(--rule)); }
+main .t-seg button.on + button, main .t-seg button + button.on { border-left-color: var(--accent); }
+main .t-chip.lost { color: var(--ink-2); }
+main .t-chip.lost.on { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); background: var(--warn-tint); color: var(--warn); }
+.z-seg-b { min-height: calc(var(--ctl-h) - 8px); box-sizing: border-box; }
+/* a switch, not a browser checkbox */
+.xp-toggle { grid-template-columns: auto 1fr; cursor: pointer; grid-column: 1 / -1; }
+.xp-toggle input {
+  -webkit-appearance: none; appearance: none; flex: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; position: relative; cursor: pointer;
+  background: color-mix(in srgb, var(--muted) 50%, var(--card)); transition: background .15s; accent-color: auto;
+}
+.xp-toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); transition: transform .15s; }
+.xp-toggle input:checked { background: var(--accent); }
+.xp-toggle input:checked::after { transform: translateX(16px); }
+.xp-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.xp-toggle input:disabled { opacity: 0.45; cursor: default; }
+.xp-toggle:has(input:disabled) .xp-lab2 { color: var(--muted); }
+/* sliders: label, a track that fills the row, the value. The track shows its range; it is filled up to
+   the thumb, and a small mark shows where the value started. */
+.xp-slider { grid-column: 1 / -1; grid-template-columns: minmax(96px, 30%) minmax(200px, 1fr) 3.6em; }
+.xp-track { position: relative; display: block; min-width: 0; }
+input[type=range] { --p: 50%; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), color-mix(in srgb, var(--muted) 62%, var(--card)) var(--p)); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--muted) 62%, var(--card)); }
+input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+.xp-def { position: absolute; left: calc(10px + (100% - 20px) * var(--d, 0.5)); top: calc(50% + 7px); width: 2px; height: 5px; margin-left: -1px; border-radius: 1px; background: var(--muted); pointer-events: none; }
+.xp-number input { min-height: var(--ctl-h); border-radius: var(--ctl-r); }
+.t-answer input, .t-answer textarea, .t-say input { border-radius: var(--ctl-r); min-height: var(--ctl-h); }
+pre .copy { border-radius: var(--ctl-r); padding: 7px 9px; }
+pre .copy::after, .idea-fold::after, .t-x::after { content: ""; position: absolute; inset: -7px; }
+main .t-x, .t-x { position: relative; }
+@media (max-width: 719px), (pointer: coarse) {
+  dfn.z-term, span.xl[data-link] { padding: 9px 0; margin: -9px 0; }
+  main button.t-act, button.t-act { min-height: 44px; }
+  .z-map-b { padding: 0 14px; }
+  .z-deep-toggle { min-height: 44px; }
+}
+@media (max-width: 600px) {
+  /* the stepper: the scrubber on its own row, then Back and a Next that takes the rest */
+  .xp-stepbar { flex-wrap: wrap; }
+  .xp-dots { order: -2; flex: 1 1 calc(100% - 64px); }
+  .xp-count { order: -1; }
+  .xp-stepbar .xp-next { flex: 1; }
+  /* the stage's stepper is one row (Back, the scrubber, the count, Next), so Next stays on the first screen */
+  figure.is-stage .xp-stepbar { flex-wrap: nowrap; }
+  figure.is-stage .xp-dots { order: 0; flex: 1 1 auto; }
+  figure.is-stage .xp-count { order: 0; }
+  figure.is-stage .xp-stepbar .xp-next { flex: 0 0 auto; }
+  figure.is-stage .xp-steps { margin-top: 6px; }
+  figure.is-stage .xp-stepcap { margin-top: 6px; }
+  .xp-slider { grid-template-columns: minmax(0, 1fr) 3.4em; gap: 0 10px; }
+  .xp-slider .xp-lab2 { grid-column: 1 / -1; padding-top: 6px; }
+  .xp-toggle { min-height: 44px; }
+  .t-chips { gap: 8px; }
+}
+
+/* ---------- three looks: reading is plain; anything you do is one card; asides get one left rule ---------- */
+.z-check, .t-check, .z-steps, .z-formula, figure.xp, .t-primers, .t-end {
+  background: var(--card); border: 1px solid var(--rule); border-radius: 14px; box-shadow: none;
+}
+.t-check.is-right { border-color: color-mix(in srgb, var(--good) 60%, var(--rule)); }
+.t-check.is-wrong { border-color: color-mix(in srgb, var(--warn) 50%, var(--rule)); }
+.z-step::before { background: var(--card); }
+figure.z-code { border-radius: 14px; background: var(--card); }
+figure.z-code figcaption { background: none; }
+.xp-code { border-radius: 10px; background: var(--bg); }
+/* a fold is part of the reading flow: a quiet row, no rules */
+.z-deep { margin: 6px 0; border: 0; }
+.z-deep + .z-deep { margin-top: 0; }
+.z-deep-toggle { padding: 8px 2px; color: var(--accent); }
+.z-deep-toggle::before { border-color: var(--accent); }
+.z-deep-toggle::after { content: ""; }
+.z-deep.open > .z-deep-toggle::after { content: "Fold"; }
+.z-deep-body { padding: 2px 0 12px 22px; border-left: 0; }
+aside.note, .t-out, .t-kept, .z-code-missing { padding: 2px 0 2px 16px; border-left: 2px solid var(--rule); border-radius: 0; background: none; }
+aside.note.warn, .z-code-missing { border-left-color: var(--warn); }
+.t-out { border-left-color: var(--accent); }
+.t-kept { border-left-color: var(--good); }
+.t-miss { background: none; border-left: 2px solid var(--warn); border-radius: 0; padding: 2px 0 2px 16px; }
+
+/* ---------- progress: two states and "you are here" ---------- */
+.z-track span { height: 4px; background: var(--rule); overflow: visible; }
+.z-track i { display: none; }
+.z-track span.seen { background: var(--good); }
+.z-track span.now { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--accent); }
+
+/* ---------- the overview: with a map, the ideas are a short list, not a second grid ---------- */
+.z-ready main.zoom.has-map[data-level="1"] .ideas { display: block; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] { border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; box-shadow: none; padding: 12px 0 10px; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"]:hover { box-shadow: none; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] .idea-head { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; column-gap: 6px; align-items: baseline; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] h2 { display: contents; font-size: 18px; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] h2 > :not(.idea-n) { grid-column: 2; }
+/* round 11: the whole title is one cell (a glued "64-byte" inside it no longer splits the row in three) */
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] h2 > .idea-t { grid-row: 1; min-width: 0; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] .idea-n { grid-column: 1; grid-row: 1; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] .idea-n::before { margin: 0; font-size: 14px; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] .idea-n::after { left: -2px; top: 16px; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] .gist { grid-column: 2; font: 15px/1.45 var(--sans); color: var(--muted); margin: 2px 0 0; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] .idea-meta { grid-column: 3; grid-row: 1; margin: 0; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"] .idea-meta::before { content: attr(data-min); }
+.z-ready main.zoom[data-level="1"] .t-end, .z-ready main.zoom[data-level="1"] .xp-strip { display: none; }
+.z-terms li, .z-glossary li { text-wrap: wrap; }
+
+/* ---------- formulas that are wider than a phone ---------- */
+.katex-display.z-wide { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
+.katex-display.z-wide.z-end { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 30px), transparent); }
+.xm-d { overflow: visible; }
+
+/* ---------- code: one row per line; a long line wraps under itself with a hanging indent ---------- */
+.ln { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); padding: 0 12px 0 0; border-left: 2px solid transparent; transition: opacity .15s, background-color .15s; }
+.ln .no { padding-right: 1em; text-align: right; color: var(--muted); opacity: 0.65; user-select: none; }
+.ln .no::before { content: attr(data-n); }
+.ln .tx { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: calc(var(--ind, 2) * 1ch); text-indent: calc(var(--ind, 2) * -1ch); min-width: 0; }
+.xp-pre { overflow-x: hidden; }
+:root .hljs-number, :root .hljs-symbol { color: #8f4406; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hljs-number, :root:not([data-theme="light"]) .hljs-symbol { color: #f1b27a; } }
+:root[data-theme="dark"] .hljs-number, :root[data-theme="dark"] .hljs-symbol { color: #f1b27a; }
+
+/* ---------- figures: labels stay readable over lines; grid numbers; doors ---------- */
+.xp-overlay > .xp-lab { background: color-mix(in srgb, var(--card) 96%, transparent); padding: 0 4px; border-radius: 4px; }
+/* round 15: inside a filled or tinted shape the shape is the label's ground: no slab */
+.xp-overlay > .xp-lab.inshape { background: none; }
+.xp-svg text { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.xp-gridn { font-size: 11.5px; opacity: 0.8; }
+.xp-box.done { stroke: color-mix(in srgb, var(--good) 70%, var(--rule)); }
+.xp-boxlab .n { font: 700 12.5px/1 var(--sans); color: var(--accent); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.xp-boxlab .ok { display: inline-block; width: 8px; height: 4px; margin-left: 7px; border: solid var(--good); border-width: 0 0 2px 2px; transform: rotate(-45deg) translateY(-3px); }
+.xp-boxlab .ok[hidden] { display: none; }
+/* the one cue on the stage: Next pulses once when the stage first comes into view */
+.xp-stepbar .xp-next.cue { animation: xp-cue 0.8s ease-out 2; }
+@keyframes xp-cue { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 65%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+@media (prefers-reduced-motion: reduce) { .xp-stepbar .xp-next.cue { animation: none; } }
+
+/* ---------- the stage: the doc's one picture, drawn again at each idea ---------- */
+figure.xp-strip { margin: 2px 0 18px; }
+/* round 8: the card's edge sits 10px outside the drawing, so a part drawn at the edge never touches it */
+figure.xp-strip > .xp-stage { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 0 0 10px var(--card), 0 0 0 11px var(--rule); border-color: transparent; margin: 11px; }
+.xp-viewcap { margin: 8px 2px 0; text-align: left; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+html.z-mini-on.z-has-stage .xp-strip { display: none; }       /* the pinned copy in the rail does this job */
+/* an idea with its own figure shows that, not the stage again (the checker's stage audit draws them all: z-all-strips) */
+figure.xp-strip.own { display: none; }
+html.z-all-strips:not(.z-mini-on) figure.xp-strip.own { display: block; }
+.z-mini-stage { margin: 0 0 10px; padding: 4px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
+.z-mini-stage .xp-overlay > div { font-size: 12.5px; }
+.z-mini-stage .xp-boxlab .s { display: none; }
+/* round 17: rail-key: a number at each name's place, and the key under the copy */
+.xp-overlay > .xp-keyed { padding: 0; background: none; }
+.xp-keyn { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 9px; border: 1.5px solid currentColor; background: var(--card); font: 700 11.5px/1 var(--sans); }
+.xp-railkey { list-style: none; margin: 4px 2px 2px; padding: 0; display: flex; flex-wrap: wrap; gap: 3px 12px; font: 12.5px/1.35 var(--sans); color: var(--ink); }
+.xp-railkey li { display: inline-flex; align-items: center; gap: 5px; }
+.xp-railkey .n { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; border-radius: 9px; border: 1.5px solid var(--muted); font: 700 11.5px/1 var(--sans); }
+/* round 17: a handle's visible name */
+.xp-overlay > .xp-hname { font-weight: 600; }
+/* the rail copy is small: a box name may go to 11px there, then to two tight lines; one that still does not fit is cut, never spilled */
+.z-mini-stage .xp-boxlab .t { font-size: max(11px, calc(14px * var(--k, 1))) !important; }
+.z-mini-stage .xp-boxlab.two .t { line-height: 1; }
+.z-mini-stage .xp-boxlab.clip .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.z-map figure.xp { margin-top: 0; }
+@media print { .xp-strip, .z-mini-stage { display: none !important; } }
+html.z-plain .xp-strip { display: none; }
+
+/* ---------- the tutor: a spark you can see, a hint that it exists, a line to continue, an end ---------- */
+.t-gut.touch { width: 40px; height: 40px; padding: 10px; color: var(--accent); border-color: var(--accent); background: var(--card); box-shadow: var(--shadow); }
+.t-picked { background: color-mix(in srgb, var(--accent-tint) 70%, transparent); border-radius: 6px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-tint) 70%, transparent); }
+.t-hint { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 0; font: 14px/1.5 var(--sans); color: var(--muted); }
+.t-hint-i { flex: none; width: 14px; height: 14px; color: var(--accent); transform: translateY(2px); }
+.t-hint-i svg { display: block; width: 100%; height: 100%; }
+.t-resume { margin: 0 0 16px; font: 14.5px/1.5 var(--sans); color: var(--muted); }
+main .t-resume button { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; padding: 8px 0; margin: -8px 0; }
+main .t-resume .t-resume-x { color: var(--muted); }
+.t-primer-reply { margin: 2px 0 6px; font: 14.5px/1.5 var(--sans); color: var(--ink-2); }
+.t-primer-reply:empty { display: none; }
+.t-end { margin: 28px 0 0; padding: 16px 20px 12px; font-size: 15.5px; }
+.t-end-h { margin: 0 0 4px; font: 400 20px/1.3 var(--serif); }
+.t-end-note { margin: 10px 0 0; font: 13px/1.45 var(--sans); color: var(--muted); }
+.t-end-row { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 6px 0; }
+.t-end-row > span { font: 600 12.5px/1.4 var(--sans); color: var(--muted); min-width: 8.5em; }
+.t-end-row a { padding: 6px 0; }
+
+/* ---------- a plain doc's bar on a phone is only as wide as its switch ---------- */
+@media (max-width: 719px) {
+  html:not(.z-zoomdoc) .z-bar { left: 50%; right: auto; transform: translateX(-50%); }
+  html:not(.z-zoomdoc) .z-bar.tucked { transform: translate(-50%, calc(100% + 24px)); }
+  html:not(.z-zoomdoc) .z-seg { flex: none; }
+  html:not(.z-zoomdoc) .z-seg-b { min-width: 96px; }
+}
+
+/* ---------- paper: content only ---------- */
+@media print {
+  az-annotate, az-box, .t-ui:not(.t-kept), .z-btn, .z-step-ctl, .copy, .t-work, .idea-fold, .idea-meta, .xp-restored, .t-check-foot,
+  details.t-reveal > summary, .z-pop, .z-plain-exit, .xp-show:empty, .z-deep-toggle::after, .xp-error[hidden] { display: none !important; }
+  .ideas { display: block !important; }
+  main.zoom .idea, .z-ready main.zoom[data-level="1"] .idea { border: 0 !important; border-top: 1px solid #bbb !important; border-radius: 0 !important; background: none !important; padding: 18px 0 6px !important; }
+  pre, .xp-pre { white-space: pre-wrap; overflow: visible !important; max-height: none !important; }
+  .katex-display { overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
+  mark.az-hl { background: none !important; box-shadow: none !important; }
+  figure.xp, .z-formula, .z-check, .t-check, .z-steps, .z-code, .ln { break-inside: avoid; }
+  /* round 9: a label never ends a page alone: a short callout stays whole, a fold title stays with its text, and
+     the fold's chevron is not printed */
+  aside.note { break-inside: avoid; }
+  /* round 16: a worked-steps block that must break never leaves its title box (and its problem) alone at a page foot:
+     the title keeps with the problem, and the problem with the first step */
+  .z-steps > .z-head, .z-steps > .z-problem { break-after: avoid; page-break-after: avoid; }
+  .z-steps > .z-problem, .z-step { break-inside: avoid; }
+  .z-step-list > .z-step:first-child { break-before: avoid; page-break-before: avoid; }
+  .z-deep-toggle, h2, h3, h4 { break-after: avoid; }
+  .z-deep-toggle::before { display: none !important; }
+  .xp-code[hidden] { display: none !important; }
+  main { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .xp-toggle input, .xp-toggle input::after, .ln { transition: none; } }
+
+/* =====================================================================================
+   Round 2. The phone's one bottom bar (with the comment button in it), tool ideas without
+   numbers, keyboard doors, a reset per figure, smooth stage changes, print that uses the page.
+   ===================================================================================== */
+/* the comment cards take the doc's own surface, ink and lines */
+:root { --az-surface: var(--card); --az-line: var(--rule); --az-ink: var(--ink); --az-ink2: var(--ink-2); --az-muted: var(--muted); --az-serif: var(--serif); }
+
+/* ---------- phone: one opaque bar across the bottom; the comment button sits at its right end ---------- */
+@media (max-width: 719px) {
+  .z-bar, html:not(.z-zoomdoc) .z-bar {
+    left: 0; right: 0; bottom: 0; transform: none; border: 0; border-top: 1px solid var(--rule); border-radius: 0;
+    background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .z-bar::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 18px; background: linear-gradient(to top, var(--bg), transparent); pointer-events: none; }
+  .z-bar.tucked, html:not(.z-zoomdoc) .z-bar.tucked { transform: translateY(calc(100% + 20px)); }
+  .z-bar-in, html.z-zoomdoc .z-bar-in { padding: 6px 112px 6px 8px; }
+  html:not(.z-zoomdoc) .z-seg { flex: none; }
+  az-annotate { --az-top: auto; --az-bottom: calc(8px + env(safe-area-inset-bottom)); --az-right: 10px; }
+  html.z-has-bar body { padding-bottom: 92px; }
+  main, html.z-has-bar main { margin-top: 28px; }
+  .z-track { padding: 0 112px 6px 8px; }
+}
+
+/* ---------- the header line under the title: plain words, not pills ---------- */
+main.zoom .meta { display: block; margin: 0 0 14px; font: 14px/1.5 var(--sans); color: var(--muted); }
+main.zoom .meta span { background: none; padding: 0; border-radius: 0; }
+main.zoom .meta span + span::before { content: " · "; }
+.t-resume-slot { min-height: 22px; margin: 0 0 16px; }
+
+/* ---------- tool ideas (background a reader may already have) carry no number ---------- */
+.idea[data-tool] { counter-increment: none; }
+.idea[data-tool] .idea-n::before { content: "Tool"; font-weight: 500; color: var(--muted); }
+/* the "Tool" tag above says it once: the heading drops its own "Tool:" prefix */
+main.zoom .idea[data-tool] .z-toolpre { display: none; }
+.z-idx li[data-tool] { counter-increment: none; }
+.z-idx li[data-tool] a::before { content: ""; }
+
+/* ---------- with the rail in view, the top bar does not repeat it ---------- */
+html.z-mini-on .z-map-b, html.z-mini-on .z-here, html.z-mini-on .z-track { display: none; }
+.z-bar .z-prog, .z-seg-b .m { color: color-mix(in srgb, var(--muted) 72%, var(--ink)); opacity: 1; }
+details.z-sheet-views { margin-top: 12px; }
+details.z-sheet-views > summary { cursor: pointer; font: 500 13.5px/1.4 var(--sans); color: var(--muted); padding: 8px 2px; list-style: none; }
+details.z-sheet-views > summary::-webkit-details-marker { display: none; }
+details.z-sheet-views[open] { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+details.z-sheet-views[open] > summary { flex-basis: 100%; }
+
+/* ---------- figures: a reset, more inputs, box labels that fit, keyboard doors ---------- */
+.xp-reset { font: 13px/1.3 var(--sans); color: var(--muted); background: none; border: 1px solid var(--rule); border-radius: var(--ctl-r); padding: 6px 10px; cursor: pointer; white-space: nowrap; min-height: 32px; }
+.xp-reset:hover { color: var(--ink); border-color: var(--muted); }
+.xp-reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .xp-reset { min-height: 44px; } }
+@media (max-width: 600px) {
+  .xp-head.xp-can-reset { align-items: flex-start; }
+  .xp-head.xp-can-reset .xp-reset { flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 22px; font-size: 0; position: relative; }
+  .xp-head.xp-can-reset .xp-reset::before { content: ""; position: absolute; inset: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+  .xp-head.xp-can-reset .xp-reset::after { content: ""; position: absolute; top: 11px; right: 13px; border: 4px solid transparent; border-left-color: currentColor; transform: rotate(-40deg); }
+  .xp-head.xp-can-reset .xp-reset[hidden] { display: block; visibility: hidden; }
+}
+details.xp-more { margin: 10px 0 0; }
+details.xp-more > summary { cursor: pointer; font: 500 14px/1.4 var(--sans); color: var(--accent); padding: 8px 0; min-height: 28px; }
+details.xp-more > .xp-controls { margin-top: 6px; }
+.xp-boxlab .t { font-size: max(12.5px, calc(14px * var(--k, 1))); }   /* never under 12.5px: a long name wraps instead */
+.xp-boxlab .s { font-size: max(12.5px, calc(12.5px * var(--k, 1))); }   /* round 8: a second line never under 12px; round 10: the box-label floor, 12.5px */
+.xp-boxlab .n { font-size: max(12px, calc(12.5px * var(--k, 1))); margin-right: calc(6px * var(--k, 1)); }
+.xp-doors { position: absolute; inset: 0; pointer-events: none; }
+.xp-door { position: absolute; appearance: none; background: none; border: 0; padding: 0; margin: 0; border-radius: 9px; pointer-events: none; }
+.xp-door:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* round 16: a value chip on the drawing shows − and + (the tap cue); its keyboard twin is a spin button */
+.xp-boxlab .xp-stp { color: var(--accent); font-weight: 700; opacity: .85; padding: 0 3px; }
+.xp-stepper:focus-visible { outline: 2px solid var(--accent); outline-offset: -8px; }
+.xp-codes { margin-top: 12px; }
+/* the stepper's main button: label and arrow as one centred group; "Again" turns the arrow into a loop */
+.xp-stepbar .xp-next { flex-direction: row; justify-content: center; padding: 0 12px 0 14px; }
+.xp-stepbar .xp-next.again { padding: 0 14px 0 12px; }
+
+/* ---------- formulas: a lit symbol sits above the math boxes around it, so pointing at it works ---------- */
+.z-formula .katex [class*="zv-"] { position: relative; z-index: 2; }
+
+/* ---------- focus you can see ---------- */
+main .t-resume button:focus-visible, dfn.z-term:focus-visible, .z-legend li:focus-visible, main a:focus-visible, .idea-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.xp-handle:focus { outline: none; }
+.xp-handle:focus-visible .halo { stroke: var(--accent); stroke-width: 2.5; opacity: 1; }
+input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+/* ---------- one look for every action under a check ---------- */
+.t-check-foot { gap: 8px; }
+main .t-check-foot button.t-act, .t-check-foot button.t-act {
+  text-decoration: none; min-height: var(--ctl-h); padding: 0 14px; border-radius: var(--ctl-r);
+  border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--rule)); background: var(--card); color: var(--ink-2);
+}
+main .t-check-foot button.t-act:hover { color: var(--ink); border-color: var(--muted); }
+
+/* ---------- code on a phone: lines never wrap (a wrap splits an expression); the block scrolls sideways with a
+   faded edge and a swipe line, like a wide table. Line numbers and the lit-line bar stay put (round 9). ---------- */
+@media screen and (max-width: 719px) {
+  /* round 16: a code chip breaks only at its spaces now, so phone tables keep 8px side padding (not 10px) */
+  th, td { padding-left: 8px; padding-right: 8px; }
+  main pre:not(.xp-pre) { white-space: pre; overflow: visible; }
+  main pre:not(.xp-pre) > code { display: block; white-space: pre; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .xp-pre { overflow-x: auto; overscroll-behavior-x: contain; }
+  .ln { width: max-content; min-width: 100%; grid-template-columns: 3.4em max-content; border-left: 0; }
+  .ln .tx { white-space: pre; overflow-wrap: normal; padding-left: 0; text-indent: 0; }
+  .ln .no { position: sticky; left: 0; z-index: 1; background: var(--tint); opacity: 1; color: color-mix(in srgb, var(--muted) 70%, var(--tint)); }
+  .xp-pre .ln .no { background: var(--bg); color: color-mix(in srgb, var(--muted) 70%, var(--bg)); }
+  .xp-code + .z-swipe { margin: 4px 0 0; }
+  .xp-pre .ln.on .no { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); box-shadow: inset 2px 0 var(--accent); }
+  .z-code-scroll { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+  .z-code-scroll.at-end { -webkit-mask-image: none; mask-image: none; }
+}
+@media (max-width: 719px) {
+  .z-live { font-size: 12.5px; }
+  pre .copy { min-height: 32px; }
+  pre .copy::after { inset: -8px; }
+  .idea-fold { min-width: 44px; min-height: 44px; }
+}
+/* a still drawing that keeps a readable size scrolls inside its own box */
+.z-svg-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+.z-svg-scroll.at-end { -webkit-mask-image: none; mask-image: none; }
+.z-swipe { font: 13px/1.4 var(--sans); color: var(--muted); margin: 4px 0 12px; text-align: right; }
+.table.z-tab-scroll { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+.table.z-tab-scroll.at-end { -webkit-mask-image: none; mask-image: none; }
+.table + .z-swipe { margin-top: -10px; }
+/* a long file path in a figure's code header wraps on a phone instead of running past the card */
+.xp-codehead > span:first-child { min-width: 0; }
+@media (max-width: 719px) {
+  .xp-codehead { flex-wrap: wrap; line-height: 1.35; }
+  .xp-codehead > span:first-child { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+}
+@media print { .z-swipe { display: none; } }
+
+/* ---------- print: the stage as a grid of frames that may break between rows ---------- */
+figure.xp.is-stage .xp-frames:not(.one), .xp-frames.two { grid-template-columns: 1fr 1fr; }
+.xp-framelist { margin: 4px 0 0; padding-left: 1.4em; font-size: 14px; line-height: 1.5; }
+.xp-framelist li { margin: 0 0 4px; }
+.xp-frames.two .xp-framecap { font-size: 13.5px; }
+/* round 11: on paper a figure of many panels breaks between rows of panels (each panel stays whole, the title
+   stays with the first row), and every "drag, tap, click" sentence and the stage's how-to line are left out */
+@media print {
+  .xp-try, .xp-hint { display: none !important; }
+  /* round 15: a choice figure's panels (one per option) may break between panels too, like a stage's */
+  figure.xp:has(.xp-frames.two), figure.xp:has(.xp-choiceframes) { break-inside: auto; }
+  figure.xp .xp-title, .xp-framenote { break-after: avoid; }
+  .xp-frames.two > .xp-frame, .xp-choiceframes > .xp-frame { break-inside: avoid; }
+  /* Chrome moves a whole grid row of unbreakable panels to the next page; a wrapping row of boxes breaks cleanly */
+  .xp-choiceframes.two { display: flex; flex-wrap: wrap; gap: 18px; }
+  .xp-choiceframes.two > .xp-frame { width: calc(50% - 9px); }
+  .xp-choiceframes.two > .xp-choicecommon { width: 100%; }
+}
+@media print {
+  /* round 12: the map's own lines print (a how-to sentence in them is marked {try: …} by the writer) */
+  .xp-reset, details.xp-more > summary { display: none !important; }
+  figure.xp.is-stage { break-inside: auto; }
+  /* round 11: the stage's one printed panel stays with its title; its step list may run on to the next page
+     (a grid would move the whole block and leave the first page blank) */
+  figure.xp.is-stage .xp-frames.one { display: block; }
+  figure.xp.is-stage .xp-frames.one > * + * { margin-top: 14px; }
+  figure.xp > .xp-head { break-after: avoid; }
+  .xp-framelist li { break-inside: avoid; }
+}
+/* the Next and Again buttons keep their word and icon together, centred, at any width */
+.xp-stepbar .xp-next > svg, .xp-stepbar .xp-next > span { margin: 0; }
+/* with the comment panel docked on the right, the bar keeps clear of the comment toolbar */
+@media (min-width: 720px) { html.az-panel .z-bar-in { padding-right: 130px; } }
+
+/* the rail copy pulses once when a control in the idea being read changes it */
+.z-mini-stage { border-radius: 10px; }
+.z-mini-stage.pulse { animation: z-pulse 0.7s ease-out 1; }
+@keyframes z-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .z-mini-stage.pulse { animation: none; } }
+
+/* a control with a "when" test that is false at this step */
+/* the control fades; its note ("the laser scores from step 3") stays at full strength so it reads */
+.xp-ctl.xp-off > input, .xp-ctl.xp-off .xp-seg, .xp-ctl.xp-off .xp-val { opacity: 0.45; }
+.xp-ctl.xp-off > label, .xp-ctl.xp-off > span:not(.xp-when) { color: var(--muted); }
+.xp-ctl.xp-off input { cursor: not-allowed; }
+.xp-when { font-size: 13.5px; color: var(--muted); margin-left: 4px; opacity: 1; }
+/* the spark keeps its small look but takes a full fingertip */
+.t-gut::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+
+/* inline math and the punctuation right after it never part at a line break */
+.z-glue { white-space: nowrap; }
+.katex.z-nobr { white-space: nowrap; }
+
+/* the spark's one-time note, and the primer card inside the idea that needs it */
+.t-gut-tip { position: absolute; z-index: 21; max-width: 260px; padding: 5px 9px; border-radius: 8px; background: var(--card); border: 1px solid var(--rule); color: var(--ink-2); font: 13px/1.35 var(--sans); box-shadow: var(--shadow); pointer-events: none; }
+.t-gut-tip[hidden] { display: none; }
+.t-primers.in-idea { margin: 4px 0 18px; }
+@media print { .t-gut-tip { display: none !important; } }
+.xp-hint { margin: -4px 0 10px; font: 14px/1.45 var(--sans); color: var(--muted); }
+.xp-hint em { font-style: normal; }
+
+/* A returning reader on a phone: the "Back to …" line takes the sources line's place, so the stage's
+   first screen (its Next button and box 1) stays above the bottom bar. One line, never two. */
+@media (max-width: 700px) {
+  main .meta:has(+ .t-resume-slot), main .meta:has(+ .t-resume) { display: none; }
+  main .t-resume-slot { min-height: 21px; margin: 0 0 14px; }
+  main .t-resume { margin: 0 0 14px; font-size: 14px; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+/* Phone: 18px more first screen for the stage (its Next button keeps 16px above the bottom bar). */
+@media (max-width: 700px) {
+  main.zoom, html.z-has-bar main.zoom { margin-top: 12px; }
+  main.zoom > h1 { margin-bottom: 12px; }
+}
+
+/* Paper: the stage's printed step carries its own readout; the live one (the reader's current step) is left out */
+.xp-framenote { margin: 12px 2px 4px; font: 13.5px/1.45 var(--sans); color: var(--muted); }
+@media print {
+  figure.xp:has(.xp-frames) .xp-show { display: none !important; }
+  figure.xp .xp-frames .xp-show { display: flex !important; }
+  /* round 15: a choice figure prints one panel per option with the caption sentences that change; the rest print once under them */
+  figure.xp:has(.xp-choiceframes) figcaption.xp-cap { display: none !important; }
+}
+html.z-plain figure.xp:has(.xp-choiceframes) figcaption.xp-cap, html.z-plain figure.xp:has(.xp-choiceframes) > .xp-show { display: none !important; }
+.xp-choiceframes .xp-framecap strong { font-weight: 600; }
+.xp-choiceframes > .xp-choicecommon { grid-column: 1 / -1; margin: 0; }
+
+/* a sub line the box has no room for is hidden by the kit (its display: block must not win over [hidden]) */
+.xp-boxlab .s[hidden] { display: none; }
+.xp-boxlab .t { line-height: 1.2; }
+.xp-boxlab .s { line-height: 1.15; }
+
+/* A plain doc (a short answer): its short first paragraph is the answer, set like a zoom doc's; a figure
+   stays in the reading column, so a small drawing is not lost in a wide card */
+main.plain p.z-lead { font: 21px/1.5 var(--serif); color: var(--ink-2); margin: 0 0 20px; text-wrap: pretty; }
+@media (max-width: 700px) { main.plain p.z-lead { font-size: 19px; } }
+main.plain figure.xp { width: 100%; margin-left: 0; margin-right: 0; }
+/* round 11: a choice that the picture's own boxes already offer (each box is a keyboard button too) shows no
+   second row of the same buttons */
+.xp-ctl.xp-choice.xp-dup { display: none; }
+/* round 11: on a phone a "Show …" line is a full fingertip tall */
+@media (max-width: 600px) { main .z-ol-more button { min-height: 40px; } }
+/* round 11: wide-height: on a wide screen (a drawing that keeps its shape grows with the card) */
+@media (min-width: 900px) { figure.xp > .xp-body > .xp-stage { height: var(--hw, var(--h, 280px)); } }
+/* round 11: a block taller than about half a page may break on paper (doc.js marks it); its lines stay whole */
+@media print { main .z-pbreak { break-inside: auto !important; } main .z-pbreak .ln, main .z-pbreak li, main .z-pbreak .xp-frame { break-inside: avoid; } }
+
+/* ---------- round 12: paper is always light ----------
+   A reader in dark mode (system or the page's own switch) prints dark ink on white, with or without the browser's
+   "background graphics": every color token is set back to the light set, so figure halos, boxes, code and step
+   chips follow. (#z-paper never exists: it only raises these rules above the dark ones.) */
+@media print {
+  :root:not(#z-paper) {
+    --bg: #ffffff; --ink: #1d1c1a; --ink-2: #3d3b37; --muted: #6d6a64; --rule: #d9d5ce; --tint: #f4f1ec; --card: #ffffff;
+    --accent: #1d5cc0; --accent-tint: rgb(29 92 192 / 0.09); --warn: #b3261e; --good: #1f7a50;
+    --alt: #7a4fc4; --warn-tint: #fbeeed; --lift: none; --shadow: none;
+    --paper: #fbfaf6; --paper-ink: #1d1c1a;
+    color-scheme: light;
+  }
+  html:not(#z-paper), html:not(#z-paper) body { background: #ffffff !important; color: var(--ink) !important; }
+  :root:not(#z-paper) .hljs-keyword, :root:not(#z-paper) .hljs-built_in, :root:not(#z-paper) .hljs-literal, :root:not(#z-paper) .hljs-selector-tag { color: #8a3ab9; }
+  :root:not(#z-paper) .hljs-string, :root:not(#z-paper) .hljs-regexp, :root:not(#z-paper) .hljs-template-string, :root:not(#z-paper) .hljs-attr { color: #1f7a50; }
+  :root:not(#z-paper) .hljs-number, :root:not(#z-paper) .hljs-symbol { color: #b4580f; }
+  :root:not(#z-paper) .hljs-title { color: #1d5cc0; }
+  /* a sentence the writer marked {try: …} (it asks the reader to use a control) and the kit's own hints */
+  .z-try, .xp-try, .xp-hint, .z-ready .z-trace .z-step.next h4::after { display: none !important; }
+  .z-ready .z-trace .z-step.next h4::after { content: none !important; }
+  /* an idea's heading and gist stay with the first block of its body */
+  .idea-head { break-after: avoid; break-inside: avoid; }
+  .idea-body > :first-child { break-before: avoid; }
+  /* the keyboard buttons over doors and click boxes do nothing on paper */
+  .xp-doors, .xp-door { display: none !important; }
+  /* a live figure prints as drawn just before printing: paper keeps the wide height and the column width */
+  figure.xp > .xp-body > .xp-stage { height: var(--hw, var(--h, 280px)) !important; }
+}
+/* round 12: while printing, the screen takes the paper's column and figure heights, so a figure drawn on
+   beforeprint is the size paper shows (a phone or a wide screen would draw it at another size) */
+/* round 13: at most 718px (A4 at 96 dpi, less the browser's default margins), so the paper column fits an A4 or Letter page with the browser's margins */
+html.z-print main { width: min(calc(var(--measure) + 2 * var(--gutter)), 718px); max-width: min(calc(var(--measure) + 2 * var(--gutter)), 718px); }
+html.z-print figure.xp > .xp-body > .xp-stage { height: var(--hw, var(--h, 280px)) !important; }
+
+/* round 12: in the Overview, the "Tool" tag sits as a small tag above its title (it no longer runs into it: "ToolThe …") */
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"][data-tool] .idea-n { grid-column: 2; grid-row: 1; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"][data-tool] .idea-n::before { font: 600 11px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 4px; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"][data-tool] h2 > .idea-t { grid-row: 2; }
+.z-ready main.zoom.has-map[data-level="1"] .idea[data-z="1"][data-tool] .idea-n::after { left: 40px; top: -2px; }
+
+/* round 12: touch targets. The "Show …" lines are 40px tall on any touch screen (a tablet too), and a source
+   marker such as [1] gets an invisible 32px hit area around it */
+@media (pointer: coarse) {
+  .z-ol-more button { min-height: 40px; }
+  .z-cite a { position: relative; }
+  .z-cite a::after { content: ""; position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); }
+}
+
+/* ---------- round 13: paper ----------
+   Diagrams: paper shows the light copy doc.js draws for print (.z-mm-paper), scaled to the column; a diagram
+   that scrolls sideways on screen is never cut on paper. */
+.z-mm-paper { display: none; }
+@media print {
+  main .mermaid.z-has-paper { display: none !important; }
+  main .z-mm-paper { display: block !important; text-align: center; margin: 0 0 1em; break-inside: avoid; }
+  main .z-mm-paper svg, main .mermaid svg { max-width: 100% !important; height: auto !important; }
+  /* round 14: a tall diagram (a flowchart of many decisions) never takes a whole page: half a page at most */
+  main .z-mm-paper svg { max-height: 500px !important; }
+  /* round 14: a wide table is as wide as the column on paper, never wider (screen gives it more room) */
+  main .table.wide { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+  main .mermaid { overflow: visible !important; }
+  /* a worked example prints every step open: its "Try this step yourself, then reveal it" line has no job on paper */
+  .z-ready .z-step.next h4::after, .z-step.next h4::after { content: none !important; display: none !important; }
+  /* a figure keeps its caption and its readouts (also a tall one that may break between its parts). A list of step
+     panels is left free to break between its rows: tied to the title, it would push a whole page of panels on. */
+  figure.xp > .xp-cap, figure.xp > .xp-show, figure.xp > .xp-body + .xp-cap { break-before: avoid; }
+  figure.xp > .xp-body > .xp-stage, figure.xp > .xp-body > svg.xp-svg { break-inside: avoid; }
+  /* display math stays with the sentence that leads into it */
+  main p:has(+ p > .katex-display), main p:has(+ .katex-display), main p:has(+ p > .xm-d), main p:has(+ .xm-d) { break-after: avoid; }
+  main p:has(> .katex-display), main .katex-display, main .xm-d { break-inside: avoid; }
+  /* round 17: a formula block's "In words" and "With numbers" labels are drawn on their paragraph: the paragraph never
+     splits, so a label never ends a page apart from its formula; the legend and the formula stay with the label above */
+  .z-formula > .z-sayit, .z-formula > .z-numbers, .z-formula .z-legend > li { break-inside: avoid; page-break-inside: avoid; }
+  .z-formula > .z-numbers, .z-formula > .z-sayit { break-before: auto; }
+  /* round 17: a figure never leaves its frame's title alone at a page end: the title and the first row of drawing or
+     panels go together (the frame may still break between later panel rows) */
+  figure.xp .xp-title, figure.xp > .xp-head, figure.xp > .xp-fallback > .xp-title { break-after: avoid; page-break-after: avoid; }
+  figure.xp > .xp-body, figure.xp .xp-choiceframes, figure.xp .xp-frames, figure.xp .xp-choiceframes > .xp-frame:first-child, figure.xp .xp-frames > .xp-frame:first-child { break-before: avoid; page-break-before: avoid; }
+  /* a door keeps its number on paper (the captions say "box 5"), drawn plain */
+  .xp-boxlab.xp-pdoor .n { color: var(--ink-2); }
+}
+/* round 13: a figure's --- print block: what paper shows in place of using the figure (the screen never shows it) */
+figure.xp .xp-print { display: none; }
+html.z-plain figure.xp .xp-print { display: block; margin-top: 12px; }
+@media print { figure.xp .xp-print { display: block !important; margin-top: 12px; font-size: 15px; } figure.xp .xp-print table { break-inside: auto; } }
+/* round 13: a graded choice check. Each option is a full fingertip button; a right pick turns green, a wrong one
+   red and struck through (also in words, so color is never the only sign) */
+.t-opts { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 8px; }
+main .t-opt { min-width: 96px; min-height: 44px; padding: 8px 20px; border-radius: 10px; border: 1.5px solid var(--rule); background: var(--card); color: var(--ink); font: 600 16.5px/1.2 var(--sans); cursor: pointer; }
+main .t-opt:hover:not(:disabled) { border-color: var(--accent); }
+main .t-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main .t-opt.is-right { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--card)); color: var(--good); opacity: 1; }
+main .t-opt.is-wrong { border-color: var(--warn); color: var(--warn); text-decoration: line-through; }
+main .t-opt:disabled { cursor: default; }
+main .t-opt:disabled:not(.is-right):not(.is-wrong) { opacity: 0.55; }
+.t-tally { margin: 8px 0 0; flex-basis: 100%; }
+/* round 15: the end of a round: the score first, at body size; the last item's words step back */
+.t-tally.t-score { margin: 4px 0 10px; font: 600 16px/1.45 var(--sans); color: var(--ink); }
+.t-check .t-fb.is-past { opacity: .72; font-size: 14px; }
+.t-paper-only { display: none; }
+@media print {
+  .t-paper-only { display: inline; }
+  .t-pos { display: none !important; }
+  /* the head of a check stays with its first item */
+  .t-check > .t-kicker, .t-check > .t-clabel, .t-check > .t-ask { break-after: avoid; page-break-after: avoid; }
+  .t-check[data-kind="choice"] { break-inside: auto; }
+  .t-check[data-kind="choice"] > .t-kicker, .t-check[data-kind="choice"] > .t-clabel, .t-check[data-kind="choice"] > .t-ask, .t-check[data-kind="choice"] .t-work { break-inside: avoid; }
+}
+.t-tally em { font-style: italic; }
+.t-choice-paper { display: none; }
+html.z-plain .t-choice-paper { display: block; }
+@media print { .t-choice-paper { display: block !important; margin-top: 10px; } }
+/* round 13: a lit box whose class says how it went (warn: a wrong pick; good: a right one) takes that color for its
+   ring and its words, so "wrong and chosen" never looks like "chosen and fine" */
+.xp-box.on.warn { stroke: var(--warn); }
+.xp-box.on.good { stroke: var(--good); }
+.xp-box.on.alt { stroke: var(--alt); }
+.xp-boxlab.on.warn .t { color: var(--warn); }
+.xp-boxlab.on.good .t { color: var(--good); }
+.xp-boxlab.on.alt .t { color: var(--alt); }
+/* round 13: fixed fills for the lit side and the dark side of a real object; the same in both themes and on paper */
+:root { --lit-side: #f3e2a6; --shade-side: #2b3243; }
+.xp-svg [data-fill="lit"] { fill: var(--lit-side); stroke: #b8a25e; stroke-width: 1; }
+.xp-svg [data-fill="shade"] { fill: var(--shade-side); stroke: none; }
+
+/* round 13: a sound and its "| apart" partner share one cell, side by side (they wrap on a narrow phone) */
+main .xp-sound.xp-pair { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; grid-column: 1 / -1; }
+main .xp-sound.xp-pair > .xp-sound { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* round 14: the note beside a speak button when the device has no voice for its language (a phone shows it too) */
+main .xp-voice-note { display: block; flex-basis: 100%; margin: 4px 0 0; font: 13px/1.4 var(--sans); color: var(--warn); }
+main .xp-voice-note[hidden] { display: none; }
+@media print { main .xp-voice-note { display: none !important; } }
+/* round 14: short inline code stays whole on a phone, and punctuation that touches it keeps to its line, close in */
+code.z-nobr { white-space: nowrap; }
+.z-cseg { white-space: nowrap; }
+.z-cpunct.on { white-space: nowrap; }
+.z-cpunct > code { margin: 0 -0.12em; }
+
+/* round 18: a stage step shows what is new. Marks carried over from the step before dim to the muted tone; this
+   step's new or changed marks keep full color and pulse once when the reader moves to the step. Text dims less (it
+   stays readable). Doors, buttons and handles keep their own look. Paper and reduced motion: no pulse. */
+/* round 19: a faded mark keeps 3:1 against the stage in both themes (the faintest tint needs .72 on light, .6 on dark),
+   and never takes a halo; the ground (muted marks, the scene every step draws, big fills) never fades */
+.xp-stage { --old-op: .72; --oldt-op: .8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .xp-stage { --old-op: .6; --oldt-op: .72; } }
+:root[data-theme="dark"] .xp-stage { --old-op: .6; --oldt-op: .72; }
+.xp-stage svg.xp-svg > [data-age="old"] { opacity: var(--old-op); filter: none; transition: opacity .3s ease; }
+.xp-stage svg.xp-svg > [data-age="oldt"], .xp-stage .xp-overlay > [data-age="old"] { opacity: var(--oldt-op); filter: none; transition: opacity .3s ease; }
+.xp-stage .xp-overlay > [data-age="old"] .t { box-shadow: none; }
+.xp-stage svg.xp-svg > [data-pulse] { animation: xp-new .62s ease-out .36s 1 both; }
+@keyframes xp-new { 0% { filter: none; } 40% { filter: drop-shadow(0 0 5px var(--accent)); } 100% { filter: none; } }
+@media (prefers-reduced-motion: reduce) { .xp-stage svg.xp-svg > [data-pulse] { animation: none; } .xp-stage [data-age] { transition: none !important; } }
+@media print { .xp-stage [data-age] { opacity: 1 !important; animation: none !important; } }
+/* round 18: rail key markers are letters, tinted with their mark's color, so they never read as section numbers */
+.xp-railkey .n.accent { border-color: var(--accent); color: var(--accent); } .xp-railkey .n.warn { border-color: var(--warn); color: var(--warn); }
+.xp-railkey .n.alt { border-color: var(--alt); color: var(--alt); } .xp-railkey .n.good { border-color: var(--good); color: var(--good); }
+/* round 18: :::verse, a text the reader must read exactly. Lines keep their breaks, a long line wraps with a hanging
+   indent, numbers sit in the left margin, and the block never splits on paper. */
+.z-verse { margin: 22px 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--rule); font: 1.06em/1.6 var(--serif); color: var(--ink); }
+.z-verse.numbered { padding-left: 48px; }
+.z-verse p { margin: 0 0 .85em; }
+.z-verse p:last-of-type { margin-bottom: 0; }
+.z-verse .z-vl { display: block; position: relative; padding-left: calc(1.4em + var(--in, 0) * 1em); text-indent: -1.4em; }
+/* round 19: the number is small and muted (the old shorthand with "/inherit" was invalid, so it fell back to the verse's
+   size). It sits in the line as an inline box that takes no room (its margins cancel its width), so it shares the
+   line's baseline */
+.z-verse .z-vl[data-n]::before { content: attr(data-n); display: inline-block; width: 26px; margin: 0 calc(14px + var(--in, 0) * 1em) 0 calc(-40px - var(--in, 0) * 1em); text-indent: 0; text-align: right; font: 500 12.5px/1 var(--sans); color: var(--muted); vertical-align: baseline; }
+.z-verse .z-vsrc { margin: 10px 0 0; font: 13.5px/1.45 var(--sans); color: var(--muted); text-align: left; }
+.z-verse .z-vsrc p { margin: 0; }
+@media print { .z-verse { break-inside: avoid; page-break-inside: avoid; } }
+/* round 18: printed panels two to a row are rows of two; a row, a choice's panels and a figure's print notes never
+   split, the title stays with the first row, and the notes stay under the picture */
+.xp-frames.two.rows { display: block; }
+.xp-frames.two.rows > .xp-frow { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.xp-frames.two.rows > .xp-frow + .xp-frow { margin-top: 18px; }
+@media print {
+  .xp-frames.two.rows > .xp-frow { break-inside: avoid; page-break-inside: avoid; }
+  .xp-frames.two.rows > .xp-frow:first-child { break-before: avoid; page-break-before: avoid; }
+  figure.xp .xp-choiceframes.xp-keep { break-inside: avoid; page-break-inside: avoid; }
+  figure.xp > .xp-print { break-before: avoid; page-break-before: avoid; }
+  figure.xp > .xp-print > :first-child, figure.xp > .xp-print li:first-child { break-before: avoid; page-break-before: avoid; }
+  /* a lead-in that ends with ":" stays with the block it introduces */
+  main p.z-leadin, main li.z-leadin, main .z-leadin { break-after: avoid; page-break-after: avoid; }
+  main .z-leadin + * { break-before: avoid; page-break-before: avoid; }
+  main .z-leadin + ul > li:first-child, main .z-leadin + ol > li:first-child { break-inside: avoid; }
 }

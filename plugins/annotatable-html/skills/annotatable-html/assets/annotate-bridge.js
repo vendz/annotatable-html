@@ -61,15 +61,21 @@ const KIT_DIRS = [HERE, ...(process.env.ANNOT_KIT_DIRS || '').split(':').filter(
 const KIT_FILES = new Set(['annotate.js', 'doc.css', 'doc.js']);
 function kitFile(name) {
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return null;
-  for (const d of KIT_DIRS) { const f = path.join(d, name); if (fs.existsSync(f)) return f; }
+  for (const d of KIT_DIRS) for (const f of [path.join(d, name), path.join(d, 'vendor', name)]) if (fs.existsSync(f)) return f;
   return null;
 }
 let renderDocMod = null;
 function renderMarkdownDoc(base) {
   renderDocMod = renderDocMod || require(path.join(HERE, 'render-doc.js'));
   const layout = fs.readFileSync(kitFile('doc-layout.html'), 'utf8');
-  return renderDocMod.renderDoc({ file: path.join(ROOT, base + '.md'), kitUrl: '/_kit/', layout, threadsUrl: path.basename(base) + '-threads.js', base });
+  // :::code blocks read real lines from the doc's linked project folder (or the doc's own `repo:`).
+  let project = null;
+  try { project = JSON.parse(fs.readFileSync(path.join(ROOT, base + '.project.json'), 'utf8')).dir || null; } catch (e) {}
+  return renderDocMod.renderDoc({ file: path.join(ROOT, base + '.md'), kitUrl: '/_kit/', layout, threadsUrl: path.basename(base) + '-threads.js', base, project, state: readJSON(readerPath(base), null) });
 }
+// What the page remembers about its reader: depth, ideas read, checks right and wrong, where they
+// said they were lost, explanations they kept, where they stopped. The page writes it.
+const readerPath = base => path.join(ROOT, base + '.reader.json');
 const safeId = id => typeof id === 'string' && /^[A-Za-z0-9]+$/.test(id);
 
 // Keyed queue: work under the same key runs strictly in order. The per-doc key guards the
@@ -132,7 +138,12 @@ function serveStatic(req, res) {
   const asBase = rel.replace(/^\//, '').replace(/\.html?$/i, '');
   if (safeBase(asBase) && (!/\.html?$/i.test(rel) || !fs.existsSync(path.join(ROOT, rel))) && fs.existsSync(path.join(ROOT, asBase + '.md'))) {
     try { return send(res, 200, renderMarkdownDoc(asBase), MIME['.html']); }
-    catch (e) { console.log(`✗ render ${asBase}: ${e.message}`); return send(res, 500, 'could not render this doc: ' + e.message); }
+    catch (e) {
+      // The doc still shows: the error, then its source as plain text (render-doc.js, renderError).
+      console.log(`✗ render ${asBase}: ${e.message}`);
+      try { return send(res, 500, renderDocMod.renderError({ file: path.join(ROOT, asBase + '.md'), kitUrl: '/_kit/', error: e }), MIME['.html']); }
+      catch (e2) { return send(res, 500, 'could not render this doc: ' + e.message); }
+    }
   }
   // A legacy HTML doc opened without its extension.
   if (safeBase(asBase) && !path.extname(rel) && fs.existsSync(path.join(ROOT, asBase + '.html'))) rel = rel + '.html';
@@ -140,6 +151,8 @@ function serveStatic(req, res) {
   const full = path.normalize(path.join(ROOT, rel));
   if (!full.startsWith(ROOT)) return send(res, 403, 'forbidden');           // no path traversal
   fs.readFile(full, (err, data) => {
+    // A doc with no questions yet has no threads file: answer with an empty one, not a console error.
+    if (err && /-threads\.js$/.test(full)) return send(res, 200, 'window.ANNOTATE_THREADS = window.ANNOTATE_THREADS || {};\n', MIME['.js']);
     if (err) return send(res, 404, 'not found');
     send(res, 200, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream');
   });
@@ -303,6 +316,23 @@ function resolveProjectDir(base) {
   }
   console.log(`⚠ ${base}: linked project "${p.dir}" is missing and could not be relocated`);
   return { dir: null, stale: true, lastKnownDir: p.dir };
+}
+// The one answer to "which folder is this doc's code in?", used by the code panels, the tutor and every
+// answer: the doc's own `repo:` (or `project:`) line wins; else the linked folder in <base>.project.json.
+// A saved link that names another folder than `repo:` is reported (`conflict`), never used.
+function docProject(base) {
+  const file = docFile(base);
+  let want = null;
+  if (file && /\.md$/.test(file)) {
+    try { renderDocMod = renderDocMod || require(path.join(HERE, 'render-doc.js')); const m = renderDocMod.frontMatter(fs.readFileSync(file, 'utf8')).meta; want = m.repo || m.project || null; } catch (e) {}
+  }
+  const linked = readJSON(sidecarPath(base, 'project'), null);
+  if (want) {
+    const dir = path.resolve(path.dirname(file), want.replace(/^~(?=$|\/)/, os.homedir()));
+    const conflict = linked && typeof linked.dir === 'string' && path.resolve(linked.dir) !== dir ? linked.dir : null;
+    return fs.existsSync(dir) ? { dir, from: 'repo', conflict } : { dir: null, stale: true, lastKnownDir: dir, from: 'repo', conflict };
+  }
+  return Object.assign(resolveProjectDir(base), { from: 'link' });
 }
 // Shared by the 🔗 button (POST /__annot/set-project) and `--link` on the command line.
 function linkProject(base, dir) {
@@ -477,7 +507,7 @@ function prepareOrigin(base) {
       if (info) fs.writeFileSync(originMdPath(base), originMarkdown(info, base));
     }
     const projectFile = sidecarPath(base, 'project');
-    if (!fs.existsSync(projectFile) && meta.cwd && fs.existsSync(meta.cwd)) {
+    if (!fs.existsSync(projectFile) && meta.cwd && fs.existsSync(meta.cwd) && docProject(base).from !== 'repo') {
       const abs = path.resolve(meta.cwd);
       if (abs !== path.resolve(os.homedir()) && abs !== path.resolve(ROOT)) {
         try { linkProject(base, abs); writeJSON(projectFile, Object.assign(readJSON(projectFile, {}), { auto: 'origin session' })); console.log(`🔗 ${base}: linked its session folder ${abs}`); } catch (e) {}
@@ -498,14 +528,13 @@ function originNote(base) {
 // Answers follow the "Tight" style (spoken-answer brevity, plain words), adapted for a comment card:
 // drawings are allowed and do not count, and math is kept where the doc uses it. These rules replace
 // any older answer rules a session was primed with.
-const ANSWER_WORD_LIMIT = 50;      // default: about two sentences
-const EXPLAIN_WORD_LIMIT = 100;    // "why", "how", "explain", "I don't understand"
+const ANSWER_WORD_LIMIT = 50;      // default: about two sentences; explanations have no word limit
 const STYLE_RULES = [
   'How to write every answer (Tight style; these rules replace any earlier answer rules in this session):',
   `- Answer like a spoken reply on a call. Default: at most 2 sentences and about ${ANSWER_WORD_LIMIT} words. The first sentence is the answer.`,
-  `- When the reader asks why, how, to explain, or says they don't understand, you may use up to about ${EXPLAIN_WORD_LIMIT} words: the key idea, not a lesson. Still cut every word you can. The reader will ask a follow-up if they want more.`,
+  '- When the reader asks why or how, asks you to explain, or says they don\'t understand or are confused, the word limit does not apply. A short answer that leaves them still confused fails them. Start with the one-sentence answer, then explain as much as it takes to actually understand it: the idea, the steps or reasoning, tied to the highlighted text\'s own words and numbers, and one worked example when it helps. Tight here means no padding, not few words: still no preamble, recap, hedges or tangents.',
   '- Use a list or table only for real data or steps, never as decoration. When you use one, include every row the data needs; do not drop rows to save space. Table rows do not count toward the word limit.',
-  '- The one exception to the limits, the gotcha line: if there is a fact the reader needs so they do not misread the doc or make a mistake (a number that only holds in one case, a claim the doc marks as a guess, a step that breaks something else), add it as one short sentence. Only gotchas count. Background, alternatives, extra examples and how it works inside do not.',
+  '- The one exception to the limits, the gotcha line: if there is a fact the reader needs so they do not misread the doc or make a mistake (a number that only holds in one case, a claim the doc marks as a guess, a step that breaks something else), add it as one short sentence. In a default answer, only gotchas count: background, alternatives, extra examples and how it works inside do not, unless the reader asked for an explanation.',
   '- Answer about the exact text the reader highlighted. Use its own words, names and numbers. A generic textbook definition is not an answer.',
   '- Plain language, as if talking to a smart friend outside the field. Everyday words ("slow" not "latency", "runs at the same time" not "concurrent"). Say what a thing does, not its technical name; if you must use a term the reader and the doc have not used, add what it is in a few plain words. No acronyms the reader or the doc has not used. Short sentences, one idea each; do not stack nouns. Reread before sending and replace any word a non-specialist would have to look up. When the reader asks for the exact term, a name, a command or code, give it exactly.',
   '- Never write: a preamble, a restatement of the question, an apology or comment on your earlier answer ("Sorry", "Here is the simple version"), headings, a recap, hedges, or a closing offer of more help. If the reader is confused, just give the simpler answer.',
@@ -513,10 +542,10 @@ const STYLE_RULES = [
   '- Do not name files, paths, functions or variables unless the reader asks for them. Describe what the code does instead.',
   '- Say plainly when you are not sure or the doc does not say. Do not guess facts the doc does not contain.',
   '- Use math only when the doc uses it or the reader asks; then write LaTeX: \\( … \\) inside a sentence, \\[ … \\] on its own line. Code goes in fenced blocks with the language name (```python), only when the reader asks for code.',
-  '- Draw when a picture explains it better than words: shapes, sizes, layouts, motion, how parts connect, before vs after, or the standard figure of a known idea (an autoencoder is an hourglass; a sparse autoencoder is a wide layer with a few units lit). Always draw when the reader asks you to draw, show, sketch or visualize. Also draw by default for "how does this work", "what does it look like" or "so it just does X?" questions about a mechanism, a shape, a data layout or a process: show the thing itself, for example two states side by side with the part that changes in accent (a cache before and after a lookup, a queue before and after a push). When unsure, draw. One small drawing per answer, right after the first sentence. The drawing does not count toward the word limit; with a drawing, the text can often be just the first sentence and one more.',
+  '- Draw when a picture explains it better than words: shapes, sizes, layouts, motion, how parts connect, before vs after, or the standard figure of a known idea (an autoencoder is an hourglass; a sparse autoencoder is a wide layer with a few units lit). Always draw when the reader asks you to draw, show, sketch or visualize. Also draw by default for "how does this work", "what does it look like" or "so it just does X?" questions about a mechanism, a shape, a data layout or a process: show the thing itself, for example two states side by side with the part that changes in accent (a cache before and after a lookup, a queue before and after a push). When unsure, draw. One small drawing per answer, right after the first sentence. The drawing does not count toward the word limit; in a default answer with a drawing, the text can often be just the first sentence and one more.',
   '- To draw, use a ```svg fence holding one <svg viewBox="0 0 320 H"> (H up to about 220). Build it from rect, circle, ellipse, line, polyline, polygon, path and text, with <marker> arrowheads in <defs>. Outlines: fill="none" stroke="currentColor". Meaning: class="accent" for the part that matters, "muted" for background parts, "warn" for a problem, each with fill="currentColor" or stroke="currentColor". Never fixed colors. Text font-size 11 to 13, labels of one to three words, nothing outside the viewBox, nothing overlapping. No style, script, image or links.',
   '- For steps, messages between parties, or states, a ```mermaid fence (flowchart TD, sequenceDiagram or stateDiagram-v2, six boxes or fewer) also works. Never draw with ASCII characters.',
-  `- Only when the reader explicitly asks for detail ("in detail", "explain fully", "step by step", "walk me through") may you go past ${EXPLAIN_WORD_LIMIT} words, and even then cut every word you can.`,
+  '- When the reader asks for detail ("in detail", "explain fully", "step by step", "walk me through"), go as deep as the question needs.',
 ].join('\n');
 function buildBasePrompt(base, projectDir) {
   const doc = docName(base);
@@ -569,6 +598,7 @@ function buildThreadPrompt(base, item, opts) {
     ? `The doc was built from the folder "${opts.projectDir}". When the doc alone does not settle the question, check that folder (code, data, results).`
     : 'No source folder is linked to this doc. Answer from the doc; if it does not cover something, say so instead of guessing.');
   if (origin) parts.push(`Why the doc exists and what the reader wanted: "${origin.md}" (the conversation that produced it; full transcript "${origin.transcript}"). Use it when the question touches the reader's goal, background, or why something is in the doc.`);
+  if (fs.existsSync(readerPath(base))) parts.push(`What the page has learned about this reader (the reading path they chose, the checks they got right and wrong, where they said they were lost): "${readerPath(base)}". Read it when it helps you pitch the answer.`);
   if (opts.snap) parts.push(`The reader drew a box on the page. A picture of exactly what is inside that box is at "${opts.snap}". Open that image and look at it before you answer, unless you already did earlier in this thread. When they say "this" or "here", they mean what the picture shows. Use the doc to explain it.`);
   if (opts.history && opts.history.length) {
     parts.push('Earlier in this thread:\n' + opts.history.map(m => (m.role === 'user' ? 'Reader: ' : 'You: ') + m.text).join('\n'));
@@ -615,10 +645,11 @@ function logPrompt(who, prompt) {
   const f = process.env.ANNOT_LOG_PROMPTS; if (!f) return;
   try { fs.appendFileSync(f, `\n===== ${new Date().toISOString()} ${who} =====\n${prompt}\n`); } catch (e) {}
 }
-async function runClaude({ prompt, model, resumeId, fork, sessionId, addDirs, onDelta, onReset, timeoutMs }) {
+async function runClaude({ prompt, model, resumeId, fork, sessionId, addDirs, onDelta, onReset, timeoutMs, tools, noPersist, onTool }) {
   logPrompt('claude ' + (model || 'opus'), prompt);
   const args = ['-p', prompt, '--model', model || 'opus', '--permission-mode', 'bypassPermissions', '--safe-mode',
-    '--tools', 'Read,Glob,Grep', '--output-format', 'stream-json', '--include-partial-messages', '--verbose'];
+    '--tools', tools == null ? 'Read,Glob,Grep' : tools, '--output-format', 'stream-json', '--include-partial-messages', '--verbose'];
+  if (noPersist) args.push('--no-session-persistence');
   if (resumeId) args.push('--resume', resumeId);
   if (fork) args.push('--fork-session');
   if (sessionId) args.push('--session-id', sessionId);
@@ -631,6 +662,8 @@ async function runClaude({ prompt, model, resumeId, fork, sessionId, addDirs, on
       const e = ev.event || {};
       if (e.type === 'message_start') { if (started && text) { text = ''; onReset && onReset(); } started = true; }
       else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') { text += e.delta.text; onDelta && onDelta(e.delta.text); }
+    } else if (ev.type === 'assistant' && onTool && !ev.parent_tool_use_id && ev.message && Array.isArray(ev.message.content)) {
+      for (const b of ev.message.content) if (b.type === 'tool_use') onTool(b.name, b.input || {});
     } else if (ev.type === 'result') { result = typeof ev.result === 'string' ? ev.result : null; isError = !!ev.is_error; if (ev.session_id) sid = ev.session_id; }
   }, timeoutMs || ANSWER_TIMEOUT_MS);
   const answer = (result != null ? result : text).trim();
@@ -815,7 +848,7 @@ function ensureBase(base, choice) {
   if (priming.has(key)) return priming.get(key);
   const p = (async () => {
     await prepareOrigin(base);
-    const proj = resolveProjectDir(base);
+    const proj = docProject(base);
     const addDirs = readDirs(base, proj);
     const r = await runModel(choice, { prompt: buildBasePrompt(base, proj.dir), sessionId: choice.backend === 'claude' ? crypto.randomUUID() : undefined, addDirs, timeoutMs: 2 * 60 * 1000 });
     if (!r.ok || !r.sessionId) { console.log(`✗ priming ${base} (${choice.backend}) failed: ${r.error || 'no session id'}`); return null; }
@@ -832,7 +865,7 @@ function ensureBase(base, choice) {
 // emit(ev) streams { t:'delta'|'reset' } events to the page.
 async function answerThread(base, item, choice, emit) {
   await prepareOrigin(base);
-  const proj = resolveProjectDir(base);
+  const proj = docProject(base);
   const addDirs = readDirs(base, proj);
   const warning = proj.stale ? `Linked project is missing (last seen at ${proj.lastKnownDir}), so this was answered without project context. Relink via 🔗 on the docs index.` : null;
   const onDelta = t => emit({ t: 'delta', text: t }), onReset = () => emit({ t: 'reset' });
@@ -877,6 +910,7 @@ async function answerThread(base, item, choice, emit) {
     const all = readThreadsFile(base);
     if (all === null) throw new Error('threads file is not valid JS; not overwriting it');
     const e = all[item.id] || { label: item.label, anchor: item.anchor, messages: [] };
+    if (item.figs && typeof item.figs === 'object' && !e.figs) e.figs = item.figs;   // the figure settings the reader had
     if (!Array.isArray(e.messages)) e.messages = [];
     item.questions.forEach(q => e.messages.push({ role: 'user', text: q }));
     e.messages.push({ role: 'claude', text: r.text, by: choice.label });
@@ -888,6 +922,277 @@ async function answerThread(base, item, choice, emit) {
   if (!entry) return { ok: false, error: 'doc was deleted', warning };
   console.log(`✓ answered ${base}#${item.id} with ${choice.label} in ${r.secs}s`);
   return { ok: true, entry, warning };
+}
+
+/* ---------------------------------- the tutor ---------------------------------- */
+// The page asks the model for four things beyond comments: another way to say a block, what a lost
+// reader is missing, a grade for a free-text answer, and where in the project something happens.
+// These are short one-shot calls with everything in the prompt and no tools (about 2 to 4 seconds,
+// first words in about 1), except the code search, which may read the linked project.
+// The page never waits on them: authored content shows first, and these stream in beside it.
+// Haiku: the fastest model, so a new explanation starts in about a second. ANNOT_TUTOR_MODEL overrides it.
+const TUTOR_MODEL = process.env.ANNOT_TUTOR_MODEL || 'haiku';
+const tutorCachePath = base => path.join(ROOT, base + '.tutor.json');
+const cut = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n) + ' […]' : s; };
+const q3 = s => '"""\n' + s + '\n"""';
+function readerNote(base, front) {
+  const st = readJSON(readerPath(base), null) || {};
+  const out = [];
+  if (front.reader) out.push('Who the doc was written for: ' + front.reader);
+  if (front.goal) out.push('What they want from it: ' + front.goal);
+  if (st.pathLabel) out.push('Reading path they chose: "' + st.pathLabel + '".');
+  const know = Object.entries(st.know || {});
+  if (know.length) out.push('Background: ' + know.map(([k, v]) => (v ? 'knows ' : 'does not remember ') + k).join('; ') + '.');
+  const wrong = Object.entries(st.checks || {}).filter(([, c]) => c && c.tries && !c.ok).map(([id]) => id);
+  const right = Object.entries(st.checks || {}).filter(([, c]) => c && c.ok).map(([id]) => id);
+  if (right.length) out.push('Checks they passed: ' + right.join(', ') + '.');
+  if (wrong.length) out.push('Checks they have not passed yet: ' + wrong.join(', ') + '.');
+  const lost = (st.lost || []).slice(-4).map(l => l.title || l.section).filter(Boolean);
+  if (lost.length) out.push('Earlier they were lost at: ' + lost.join('; ') + '.');
+  return out.length ? out.join('\n') : 'Nothing is known about the reader yet. Assume they are new to the topic.';
+}
+// a rubric that asks for one of several points ("names A, or B, or C"; "any one of")
+const oneOf = pts => /\b(any one|one of|either)\b|,\s*or\b/i.test(String(pts || ''));
+const TUTOR_STYLE = [
+  'How to write:',
+  '- Plain words, short sentences, one idea each. Talk to the reader as "you". Explain it the way a patient friend would at a whiteboard.',
+  '- Use the doc\'s own names, symbols and numbers. Say what every symbol means in words the first time you use it.',
+  '- No preamble, no headings, no "great question", no recap, no closing offer. Start with the explanation itself.',
+  '- Math as LaTeX: \\( … \\) inside a sentence, \\[ … \\] on its own line. Never leave a raw x_t or ^ in plain text.',
+  '- Do not invent facts, numbers or formulas that the doc does not support. If the doc does not say, say so in one line.',
+].join('\n');
+const HOW = {
+  simpler: 'Say the same thing in simpler words. Assume the reader has never seen this topic. Remove every term you can; define each one you keep. At most 90 words.',
+  analogy: 'Explain it with one everyday analogy (cooking, traffic, sport, money, a classroom). Give the analogy in two or three sentences, then one sentence that maps each part of the analogy back to the doc\'s own terms. At most 110 words.',
+  example: 'Work one small example with concrete numbers that are different from any numbers in the passage. Show each step on its own line and name the rule the step uses. End with the result in bold. At most 130 words.',
+  picture: 'Draw it. If the picture compares numbers from the passage (weights, scores, counts, sizes), do not draw the bars yourself: reply with ONE ```bars fence holding JSON like {"title":"weights","bars":[{"label":"particle 1","value":0.1},{"label":"particle 2","value":0.7}],"accent":[1]} (labels of one to three words, values copied from the passage, accent = the indexes of the bars that matter), then one sentence that says what to look at. The page draws the bars to scale. Otherwise reply with ONE ```svg fence holding a single <svg viewBox="0 0 340 H"> (H at most 220), then one sentence that says what to look at. Build it from rect, circle, ellipse, line, polyline, polygon, path and text. Outlines: fill="none" stroke="currentColor". For meaning use class="accent" on the part that matters and class="muted" on the rest, each with fill="currentColor" or stroke="currentColor". Never fixed colors. Text font-size 12 or 13, labels of one to three words, nothing outside the viewBox, nothing overlapping, no math markup inside the drawing. Draw to scale: every height, length and position must match the numbers in the passage (a weight of 0.6 is a bar three times as tall as a weight of 0.2), and the sentence must describe only what the drawing shows. Before you reply, check each size in the drawing against the sentence.',
+  deeper: 'Go one level deeper: why it is true or where it comes from (the reason behind the rule, the derivation in two or three steps, or the edge case it hides). At most 140 words.',
+};
+function tutorPrompt(base, j, front, outline) {
+  const head = [
+    `You are the tutor built into the doc "${outline.title}". A reader is working through it right now.`,
+    readerNote(base, front),
+    'The doc\'s sections: ' + (outline.sections.map(s => s.title).join(' · ') || '(one page, no sections)') + '.',
+    outline.terms.length ? 'Words the doc defines: ' + outline.terms.slice(0, 40).map(t => t.names[0] + ' = ' + cut(t.text, 120)).join(' | ') : null,
+    j.section ? 'The reader is in the section "' + cut(j.section, 200) + '".' : null,
+    j.sectionText ? 'That section says:\n' + q3(cut(j.sectionText, 7000)) : null,
+  ].filter(Boolean);
+  const block = j.block ? 'The exact passage:\n' + q3(cut(j.block, 3000)) : '';
+  // "Simpler" is never longer than what it simplifies: the word cap is the passage's own length (at most 90)
+  const words = String(j.block || '').replace(/\\\(|\\\)|\\\[|\\\]/g, ' ').split(/\s+/).filter(Boolean).length;
+  const simpler = 'Say the same thing in simpler words, for a reader who has never seen this topic. Use one concrete case with real numbers. Drop every term and symbol you can (write the number, not the letter that stands for it); define each one you keep. Use at most ' + Math.max(30, Math.min(90, words || 90)) + ' words: never more than the passage itself.';
+  if (j.kind === 'alt') return head.concat([block, 'Task: explain this passage another way. ' + (j.how === 'simpler' || !HOW[j.how] ? simpler : HOW[j.how]), 'Reply with only the new explanation. Do not mention "the passage" or "the original".', TUTOR_STYLE]).join('\n\n');
+  if (j.kind === 'lost') return head.concat([block,
+    j.say ? 'The reader says they are lost here. In their words: ' + JSON.stringify(cut(j.say, 600)) : 'The reader pressed "I\'m lost" on this passage and said nothing more.',
+    'Task: work out the ONE idea they are most likely missing: something this passage takes for granted (an earlier idea, a symbol, a piece of background), not the passage itself.',
+    'Reply in exactly this shape:\nLine 1: MISSING: <that idea, in two to five plain words>\nThen teach that idea from zero in at most 100 words, with one tiny concrete example.\nThen one last line that starts with "**Back to the text:**" and re-says the passage in plain words using the idea you just taught.',
+    TUTOR_STYLE]).join('\n\n');
+  if (j.kind === 'grade') return head.concat([
+    'The reader answered a check-yourself question.',
+    'Question:\n' + q3(cut(j.ask, 1500)),
+    'A model answer (the reader has NOT seen it):\n' + q3(cut(j.key, 2000)),
+    j.points ? 'What a right answer must contain:\n' + q3(cut(j.points, 1200)) : null,
+    j.misses && j.misses.length ? 'Wrong ideas readers often have here:\n' + j.misses.map((m, i) => (i + 1) + '. ' + cut(m, 200)).join('\n') : null,
+    'The reader\'s answer:\n' + q3(cut(j.answer, 2000)),
+    j.num && j.want ? 'This is a number question. The right answer is: ' + cut(String(j.want), 300) + (j.tol ? ' (allowed error ' + cut(String(j.tol), 20) + ')' : '') + '. Before you explain anything, re-check: compare the reader\'s numbers with it, matching labeled values by their labels (x=, y=, θ= or theta=) in any order, and allowing rounding. If they match, the answer is right: say VERDICT: right, tell the reader it is right, and do not invent a mistake or a skipped step.' : null,
+    'Task: grade it by meaning, not wording. Spelling, grammar and missing jargon do not matter.',
+    'Numbers: quote only numbers that appear in the question or the model answer, exactly as they appear there. Never work out a new distance, gap, ratio or total of your own: a wrong number in a clue misleads the reader.',
+    'Grade only what the question asks. A listed point about something the question does not ask for is not missing: leave it out of the EVIDENCE lines, and if it is worth saying, add it in one last line that starts with "Also worth knowing:".',
+    'Everything after the MISS line is read by the reader. Talk to them as "you". Never write about the grading itself: not "the reader", not what an answer needs to be correct, not the points, the key or the model answer. An "Also worth knowing:" line is one fact about the topic, or leave it out.',
+    'First, for each thing a right answer must contain, find the reader\'s own words that say it (any wording counts). A point is missing only when no words of theirs say it.',
+    j.points && !oneOf(j.points) ? 'The points are the ones listed under "What a right answer must contain", and only those: write one EVIDENCE line for each listed point and none for other details of the model answer (it shows one good answer; its extra details are not required).' : null,
+    oneOf(j.points) ? 'This list asks for ONE of several things ("or", "any one", "one of"). One of them in their words is a full answer: give one EVIDENCE line for the one they gave and say VERDICT: right. Then, after your words to the reader, add one last line that starts with "Also worth knowing:" and names the others in one short sentence, as facts about the topic (never as what an answer may or must say).' : null,
+    'Reply in exactly this shape:\nOne line per point: EVIDENCE: <the point, in three to six words> :: "<their exact words that say it>" (or :: none)\nThen: VERDICT: right | partly | wrong  (right when every point has their words, partly when some do, wrong when none do or they say something false)\nThen: MISS: <the number of the listed wrong idea their answer shows, or 0>\nThen at most 70 words to the reader. If right: say so and name the one thing that makes it right. If partly or wrong: quote the few words of their answer that go wrong (or name what is missing), and give one clue that points toward the missing piece. Do NOT state the model answer, its key fact, or the right word or meaning: the reader will try again, so a second try must still be worth making. End with one short question that nudges them to the missing piece, and do not answer that question yourself.',
+    TUTOR_STYLE].filter(Boolean)).join('\n\n');
+  if (j.kind === 'variant') return head.concat([
+    'The reader has answered this check-yourself question and wants a fresh one on the same idea.',
+    'The idea being tested, as a question and model answer:\n' + q3(cut(j.ask, 1500) + '\n\nAnswer: ' + cut(j.key, 1500)),
+    j.used && j.used.length ? 'Questions already used (do not repeat them):\n' + j.used.map(u => '- ' + cut(u, 300)).join('\n') : null,
+    'Task: write ONE new question that tests the same idea from a different side (a new situation, new numbers, or the reverse direction). It must be answerable from the doc alone, in one to three sentences.',
+    'Reply in exactly this shape:\nQ: <the question>\nA: <a model answer in at most 50 words>',
+    TUTOR_STYLE].filter(Boolean)).join('\n\n');
+  if (j.kind === 'where') return [
+    `A reader of the doc "${outline.title}" wants to see the real code behind one passage.`,
+    j.section ? 'Section: "' + cut(j.section, 200) + '".' : null,
+    block,
+    `The project is the folder "${j.projectDir}". Search it with Grep and Glob, and Read only what you need. Be quick: at most 6 tool calls.`,
+    'Task: find where this happens in the code: the one to three places a developer would open first.',
+    'Reply with ONLY these lines, most important first, and nothing else:\nREF: <path relative to the project folder>#L<first line>-L<last line> | <what these lines do, in at most 14 plain words>\nKeep each range under 40 lines and on the exact lines that do the work. If the project has no such code, reply with the single line: NONE: <why, in one sentence>',
+  ].filter(Boolean).join('\n\n');
+  return null;
+}
+// round 14: a grade's words to the reader, without notes about the grading. A sentence that speaks of "the reader",
+// of what an answer must or need not say to be correct, or of the points, key or model answer is dropped. While the
+// reply still streams, an "Also worth knowing" part waits until its line is whole, so it never shows and then
+// vanishes. The part may be a whole line or the end of one ("… nothing to solve. Also worth knowing: …").
+const GRADE_LEAK = /\b(the reader|reader's|their answer|the answer (does|doesn't|did|didn't|needs?|must|should|can)|your answer (does|doesn't|needs?|must)|(to be|is|counts as|marked|considered) (fully )?(correct|right)\b|correct answer|model answer|listed points?|grad(ed|ing|er)\b|the question (did not|didn't|does not|doesn't) ask|not asked for|(good|nice|welcome) extra|bonus)/i;
+const THIRD = /\b(the reader|reader's)\b/i;
+const AWK = /\s*\balso worth knowing\b/i;
+function scrubGrade(text, final) {
+  let lines = String(text || '').split('\n');
+  lines = lines.map((l, i) => {
+    const streaming = !final && i === lines.length - 1;
+    const m = l.match(AWK);
+    if (m) return streaming || GRADE_LEAK.test(l.slice(m.index)) ? l.slice(0, m.index) : l;
+    if (streaming) {
+      // a line that ends in the first words of the phrase ("… nothing to solve. Also wor")
+      for (let s = Math.max(0, l.length - 19); s < l.length - 1; s++) {
+        if (s && !/\s/.test(l[s - 1])) continue;
+        if ('also worth knowing'.startsWith(l.slice(s).toLowerCase())) return l.slice(0, s).replace(/\s+$/, '');
+      }
+    }
+    return l;
+  }).map(l => THIRD.test(l) ? l.split(/(?<=[.!?])\s+(?=[A-Z*_])/).filter(x => !THIRD.test(x)).join(' ') : l);
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+// round 15: words that still send the reader back to work ("Look at the file name next. How does …?"). A grade shown
+// as "Right." must not carry them.
+const NUDGE = /\?|\blook (again|at|back)\b|\b(think|reread|re-read|check|consider) (about|again|what|how|whether|which)\b|\bnot quite\b|\bmissing\b|\byou (left out|missed|skipped)\b|\bwhat about\b/i;
+function unNudge(text) {
+  const parts = String(text || '').split(AWK);
+  const keep = parts[0].split('\n').map(l => l.split(/(?<=[.!?])\s+(?=["'“A-Z*_])/).filter(x => !NUDGE.test(x)).join(' ')).join('\n');
+  const tail = String(text || '').slice(parts[0].length);
+  return (keep.replace(/\n{3,}/g, '\n\n').trim() + (tail ? '\n\n' + tail.trim() : '')).trim();
+}
+// Runs one tutor request and streams { t:'meta'|'html'|'status'|'refs'|'done' } events to the page.
+async function tutorAsk(base, j, emit) {
+  renderDocMod = renderDocMod || require(path.join(HERE, 'render-doc.js'));
+  const file = docFile(base);
+  const proj = docProject(base);
+  let front = {}, outline = { title: docName(base), sections: [], terms: [] };
+  if (file && /\.md$/.test(file)) {
+    try { front = renderDocMod.frontMatter(fs.readFileSync(file, 'utf8')).meta; outline = renderDocMod.outline(file, proj.dir); } catch (e) {}
+  }
+  const key = j.kind === 'alt' ? crypto.createHash('sha1').update([j.how, j.block].join('\n')).digest('hex').slice(0, 16) : null;
+  if (key && !j.fresh) {
+    const hit = (readJSON(tutorCachePath(base), {}).alt || {})[key];
+    if (hit) { emit({ t: 'html', html: renderDocMod.renderFragment(hit.text) }); return { ok: true, text: hit.text, cached: true }; }
+  }
+  if (j.kind === 'where') { if (!proj.dir) return { ok: false, error: 'No project folder is linked to this doc.' }; j.projectDir = proj.dir; }
+  const prompt = tutorPrompt(base, j, front, outline);
+  if (!prompt) return { ok: false, error: 'unknown request' };
+  const choice = normalizeChoice({ backend: 'claude', model: TUTOR_MODEL });
+  let headLines = j.kind === 'lost' ? 1 : j.kind === 'grade' ? 2 : 0;
+  let full = '', metaSent = false, lastPaint = 0, timer = null, r_done = false, dropNudge = false;
+  const body = () => {
+    if (!headLines) return full;
+    const lines = full.split('\n');
+    if (j.kind === 'grade') {
+      // the grade's header is the EVIDENCE lines, then VERDICT, then MISS: it ends at the MISS line
+      const mi = lines.findIndex(l => /^\s*\**MISS:/i.test(l));
+      if (mi < 0) return lines.length > 24 ? lines.join('\n') : null;
+      headLines = mi + 1;
+    }
+    if (lines.length <= headLines) return null;          // the header is still arriving
+    if (!metaSent) {
+      metaSent = true;
+      const head = lines.slice(0, headLines).join('\n');
+      const meta = {};
+      const v = head.match(/VERDICT:\s*(right|partly|wrong)/i); if (v) meta.verdict = v[1].toLowerCase();
+      const m = head.match(/MISS:\s*(\d+)/i); if (m) meta.miss = +m[1];
+      if (j.kind === 'grade') {
+        const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const ans = norm(j.answer), ev = lines.slice(0, headLines).filter(l => /EVIDENCE:/i.test(l));
+        const backed = ev.filter(l => { const q = (l.split('::')[1] || '').match(/"([^"]+)"/); return q && norm(q[1]).length > 2 && ans.includes(norm(q[1])); });
+        meta.evidence = backed.length + '/' + ev.length;
+        // round 15: "partly" is never turned into "Right." while the model's own words still nudge the reader. Every
+        // point backed by their words (or, for a "one of" list, one point) only makes the upgrade possible; the
+        // decision waits for the whole reply. A "one of" list is right by the doc's own rule, so there the nudge
+        // sentences are dropped; elsewhere a nudge keeps "partly".
+        const oneOfList = oneOf(j.points);
+        if (meta.verdict === 'partly' && !meta.miss && ev.length && (backed.length === ev.length || (oneOfList && backed.length >= 1))) {
+          if (!r_done) { metaSent = false; return null; }   // hold the verdict and the words until the reply ends
+          const words = lines.slice(headLines).join('\n'), core = words.split(AWK)[0];
+          if (oneOfList) { meta.verdict = 'right'; meta.upgraded = 'one-of'; dropNudge = true; }
+          else if (!NUDGE.test(core)) { meta.verdict = 'right'; meta.upgraded = 'backed'; }
+          else meta.kept = 'nudge';
+        }
+        // round 13: the reader's words match a listed wrong idea, and the model named none: pick it here, so the
+        // writer's prepared fix still shows. Round 15: only on a real match. Words the question, the key or the points
+        // also use (the topic's words: "hit", "beam") say nothing about the mix-up and are dropped first; the mix-up
+        // must keep at least two of its own words, and the answer must say at least two of them and 60% of them.
+        const STOP = /^(says|say|thinks|think|believes|uses|use|the|a|an|and|or|of|to|is|are|it|they|that|this|with|for|in|on|as|be|by|its|their|them|because|from|than|then|so|but|not|has|have|was|were|will|would|can|could|when|what|which|there|here|only|just|also|still|too|very|some|any|all|more|most)$/;
+        const stem = w => w.replace(/(es|s)$/, '');
+        const words = t => [...new Set(norm(t).split(' ').filter(w => w.length > 2 && !STOP.test(w)).map(stem))];
+        const topic = new Set(words([j.ask, j.key, j.points].join(' ')));
+        const aw = new Set(words(j.answer));
+        // how clearly the answer states mix-up i (1-based): 0 when the mix-up keeps fewer than two of its own words
+        const states = i => { const mw = words(String((j.misses || [])[i - 1] || '').split('|')[0]).filter(w => !topic.has(w)); if (mw.length < 2) return 0; const n = mw.filter(w => aw.has(w)).length; return n >= 2 ? n / mw.length : 0; };
+        if (meta.miss) meta.missFrom = 'model';
+        if (!meta.miss && meta.verdict !== 'right' && j.misses && j.misses.length) {
+          let best = 0, bestScore = 0;
+          j.misses.forEach((m, i) => { const sc = states(i + 1); if (sc > bestScore) { bestScore = sc; best = i + 1; } });
+          if (bestScore >= 0.6) { meta.miss = best; meta.missLocal = true; meta.missFrom = 'matcher'; }
+        }
+        // round 16: a named mix-up shows only beside "Not yet", or when the answer itself clearly states the mix-up's
+        // claim. Beside "Partly right" it never shows when the answer states the key's main claim (the key's yes or
+        // no, or the first point, backed by the reader's own words). The model's MISS number alone is not enough.
+        if (meta.miss && meta.verdict !== 'wrong') {
+          const yn = t => { const m = norm(t).match(/^(yes|no)\b/); return m ? m[1] : ''; };
+          const firstBacked = ev.length > 0 && backed.includes(ev[0]);
+          const mainClaim = (yn(j.key) && yn(j.key) === yn(j.answer)) || firstBacked;
+          const why = meta.verdict === 'right' ? 'the verdict is right' : mainClaim ? 'the answer states the key\'s main claim' : states(meta.miss) < 0.6 ? 'the answer does not state the mix-up' : '';
+          if (why) { meta.missDropped = meta.miss + ' (from the ' + meta.missFrom + '): ' + why; delete meta.miss; delete meta.missLocal; }
+        }
+        if (meta.miss || meta.missDropped) console.log(`· tutor grade ${base}: ${meta.miss ? `mix-up ${meta.miss} shown, from the ${meta.missFrom}` : `mix-up ${meta.missDropped}; not shown`} (verdict ${meta.verdict || 'none'})`);
+      }
+      const g = head.match(/MISSING:\s*(.+)/i); if (g) meta.missing = g[1].trim().replace(/[.*]+$/, '');
+      emit(Object.assign({ t: 'meta' }, meta));
+    }
+    let rest = lines.slice(headLines).join('\n').replace(/^\s+/, '');
+    // round 14: the reader never sees the grader's own notes ("the reader's answer doesn't need the word …")
+    if (j.kind === 'grade') rest = scrubGrade(rest, !!r_done);
+    if (dropNudge) rest = unNudge(rest);
+    // The page prints the verdict itself, so a verdict word the model repeats at the start is dropped.
+    return j.kind === 'grade' ? rest.replace(/^(\*\*)?(right|correct|partly right|partly|not yet|not quite|wrong)(\*\*)?[.!:]\s*/i, '').replace(/^./, c => c.toUpperCase()) : rest;
+  };
+  const paint = () => {
+    timer = null; lastPaint = Date.now();
+    if (j.kind === 'variant' || j.kind === 'where') return;
+    const b = body(); if (b == null) return;
+    emit({ t: 'html', html: renderDocMod.renderFragment(b) });
+  };
+  const onDelta = t => { full += t; if (!timer) timer = setTimeout(paint, Math.max(0, 90 - (Date.now() - lastPaint))); };
+  const onReset = () => { full = ''; metaSent = false; };
+  const where = j.kind === 'where';
+  const r = await runModel(choice, {
+    prompt, onDelta, onReset, noPersist: true, tools: where ? 'Read,Glob,Grep' : '', addDirs: where ? [proj.dir] : [],
+    timeoutMs: where ? 150 * 1000 : 75 * 1000,
+    onTool: where ? (name, input) => emit({ t: 'status', text: name === 'Read' ? 'Reading ' + path.basename(String(input.file_path || '')) : name === 'Grep' ? 'Searching for "' + cut(input.pattern || '', 40) + '"' : 'Looking through the project' }) : null,
+  });
+  clearTimeout(timer);
+  if (!r.ok) return { ok: false, error: r.error };
+  full = r.text; metaSent = metaSent && true; r_done = true;
+  if (where) {
+    const refs = [];
+    for (const line of r.text.split('\n')) {
+      const m = line.match(/^\s*REF:\s*(.+?)\s*\|\s*(.+)$/); if (!m) continue;
+      const ref = renderDocMod.readCode(proj.dir, m[1].replace(/^\.?\//, '') + ' max=60');
+      // skip a place that sits inside one already listed (the model sometimes names the same lines twice)
+      if (ref.error) continue;
+      if (refs.some(o => o.path === ref.rel && o.start <= ref.a && o.end >= ref.b)) continue;
+      refs.push({ path: ref.rel, start: ref.a, end: ref.b, lang: ref.lang, why: m[2].trim(), html: renderDocMod.codeHtml(ref) });
+    }
+    const none = r.text.match(/^\s*NONE:\s*(.+)$/m);
+    // never relay the model's reason: it may name unrelated files. Say which folder was searched.
+    if (none) console.log(`· tutor where ${base}: NONE: ${none[1].trim().slice(0, 160)}`);
+    emit({ t: 'refs', refs, none: refs.length ? null : `I could not find the code for this passage in the ${path.basename(proj.dir || '') || 'project'} folder.` });
+    console.log(`✓ tutor where ${base}: ${refs.length} place(s) in ${r.secs}s`);
+    return { ok: true };
+  }
+  if (j.kind === 'variant') {
+    const m = r.text.match(/Q:\s*([\s\S]*?)\n\s*A:\s*([\s\S]*)$/);
+    if (!m) return { ok: false, error: 'the model did not return a question' };
+    emit({ t: 'variant', ask: renderDocMod.renderFragment(m[1].trim()), key: renderDocMod.renderFragment(m[2].trim()), askText: m[1].trim(), keyText: m[2].trim() });
+    console.log(`✓ tutor variant ${base} in ${r.secs}s`);
+    return { ok: true };
+  }
+  const b = body();
+  const text = b == null ? r.text : b;
+  emit({ t: 'html', html: renderDocMod.renderFragment(text) });
+  if (key) await withQueue('doc:' + base, () => { const c = readJSON(tutorCachePath(base), {}); c.alt = c.alt || {}; c.alt[key] = { how: j.how, text, at: Date.now() }; writeJSON(tutorCachePath(base), c); });
+  console.log(`✓ tutor ${j.kind}${j.how ? ' ' + j.how : ''} ${base} with ${choice.label} in ${r.secs}s`);
+  return { ok: true, text };
 }
 
 /* ---------------------------------- server ---------------------------------- */
@@ -908,8 +1213,16 @@ const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/__annot/ping') return sendJSON(res, 200, { ok: true, root: ROOT, v: 2 });
   if (url === '/__annot/models' && req.method === 'GET') return sendJSON(res, 200, getModels());
+  // which folder the code panels and the tutor search (the checker compares them)
+  if (url === '/__annot/project' && req.method === 'GET') {
+    const base = new URL(req.url, 'http://x').searchParams.get('doc') || '';
+    if (!/^[\w./-]+$/.test(base) || base.includes('..') || !docFile(base)) return sendJSON(res, 404, { ok: false });
+    const p = docProject(base);
+    let code = null; try { renderDocMod = renderDocMod || require(path.join(HERE, 'render-doc.js')); code = renderDocMod.outline(docFile(base), resolveProjectDir(base).dir).repo || null; } catch (e) {}
+    return sendJSON(res, 200, { ok: true, tutor: p.dir, code, from: p.from, conflict: p.conflict || null, stale: !!p.stale });
+  }
 
-  const mutating = req.method === 'POST' && /^\/__annot\/(ask|prime|snap|set-project|delete|delete-thread)$/.test(url);
+  const mutating = req.method === 'POST' && /^\/__(annot|tutor)\/(ask|prime|snap|set-project|delete|delete-thread|state)$/.test(url);
   if (mutating && !originOk(req)) return sendJSON(res, 403, { ok: false, error: 'cross-origin request rejected' });
 
   if (req.method === 'POST' && url === '/__annot/prime') {
@@ -921,6 +1234,13 @@ const server = http.createServer((req, res) => {
     });
   }
 
+  // Is a region's picture already saved? Asked before the page loads it, so a missing one is not a failed request.
+  if (req.method === 'POST' && url === '/__annot/snap-exists') {
+    return readBody(req, 1e4, j => {
+      if (!j || !safeBase(j.base) || !safeId(j.id)) return sendJSON(res, 400, { ok: false, error: 'bad request' });
+      sendJSON(res, 200, { ok: true, exists: fs.existsSync(snapPath(j.base, j.id)) });
+    });
+  }
   // The page asks for a region's picture as soon as the box is drawn, so the card can show it.
   if (req.method === 'POST' && url === '/__annot/snap') {
     return readBody(req, 1e4, j => {
@@ -929,12 +1249,31 @@ const server = http.createServer((req, res) => {
     });
   }
 
+  // The tutor: one streamed answer per request (another explanation, a grade, what a lost reader
+  // is missing, a fresh question, or where the code is).
+  if (req.method === 'POST' && url === '/__tutor/ask') {
+    return readBody(req, 2e5, j => {
+      if (!j || !safeBase(j.base) || !docExists(j.base) || !/^(alt|lost|grade|variant|where)$/.test(j.kind || '')) return sendJSON(res, 400, { ok: false, error: 'bad request' });
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      const emit = ev => { if (!res.writableEnded) res.write(JSON.stringify(ev) + '\n'); };
+      tutorAsk(j.base, j, emit).catch(e => ({ ok: false, error: e.message })).then(r => { emit(Object.assign({ t: 'done' }, { ok: !!r.ok, error: r.error || null, cached: !!r.cached })); res.end(); });
+    });
+  }
+  // The page saves what it has learned about the reader (kept small; the page owns its shape).
+  if (req.method === 'POST' && url === '/__tutor/state') {
+    return readBody(req, 4e5, j => {
+      if (!j || !safeBase(j.base) || !docExists(j.base) || !j.state || typeof j.state !== 'object') return sendJSON(res, 400, { ok: false, error: 'bad request' });
+      withQueue('doc:' + j.base, () => { writeJSON(readerPath(j.base), j.state); return { ok: true }; })
+        .then(r => sendJSON(res, 200, r), e => sendJSON(res, 500, { ok: false, error: e.message }));
+    });
+  }
+
   if (req.method === 'POST' && url === '/__annot/ask') {
     return readBody(req, 5e6, j => {
       if (!j || !safeBase(j.base)) return sendJSON(res, 400, { ok: false, error: 'bad request' });
       const choice = normalizeChoice(j);
       // Legacy batch shape ({ base, batch:[{id,label,anchor,questions}] }) → plain JSON reply.
-      const items = Array.isArray(j.batch) ? j.batch : [{ id: j.id, label: j.label, anchor: j.anchor, view: j.view, questions: j.questions, context: cleanContext(j.context) }];
+      const items = Array.isArray(j.batch) ? j.batch : [{ id: j.id, label: j.label, anchor: j.anchor, figs: j.figs && typeof j.figs === 'object' ? j.figs : null, view: j.view, questions: j.questions, context: cleanContext(j.context) }];
       if (!items.length || !items.every(it => it && safeId(it.id) && Array.isArray(it.questions) && it.questions.length && it.questions.every(q => typeof q === 'string')))
         return sendJSON(res, 400, { ok: false, error: 'bad request' });
       const stream = !!j.stream && items.length === 1;
@@ -987,7 +1326,7 @@ const server = http.createServer((req, res) => {
     return readBody(req, 1e4, j => {
       if (!j || !safeBase(j.base)) return sendJSON(res, 400, { ok: false, error: 'bad request' });
       withQueue('doc:' + j.base, () => {
-        for (const suffix of ['.md', '.html', '.htm', '-threads.js', '-questions.json', '.sessions.json', '.project.json', '.origin.json', '.origin.md']) {
+        for (const suffix of ['.md', '.html', '.htm', '-threads.js', '-questions.json', '.sessions.json', '.project.json', '.origin.json', '.origin.md', '.reader.json', '.tutor.json']) {
           try { fs.unlinkSync(path.join(ROOT, j.base + suffix)); } catch (e) {}
         }
         fs.rmSync(path.join(SNAP_DIR, j.base), { recursive: true, force: true });
@@ -1050,7 +1389,7 @@ function generateIndex() {
     const linked = readJSON(sidecarPath(d.base, 'project'), null);
     let note = '';
     if (linked && linked.dir) {
-      const proj = resolveProjectDir(d.base);
+      const proj = docProject(d.base);
       note = proj.stale ? `<span class="bad">Folder moved or missing</span>`
         : `<span title="${esc2(proj.dir)}">${esc2(path.basename(proj.dir))}</span>`;
     }
@@ -1124,7 +1463,7 @@ function onListen(port) {
   setImmediate(() => { const m = getModels(); console.log(`  Claude: ${m.claude.available ? 'ready' : m.claude.reason} · Codex: ${m.codex.available ? 'ready' : m.codex.reason}`); });
   const link = urlFor(port, argDoc() || '');   // a specific doc if passed, else the index
   console.log(`\n  ✦ Annotate bridge is live: ${ROOT}`);
-  console.log(`  Opening ${link}`);
+  console.log(process.env.ANNOT_NO_OPEN ? `  Serving ${link} (no tab opened)` : `  Opening ${link}`);
   console.log(`  Mark + type a question → the answer appears automatically.`);
   console.log(`  Close this window to stop.\n`);
   openBrowser(link);

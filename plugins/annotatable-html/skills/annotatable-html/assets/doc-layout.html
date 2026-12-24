@@ -9,12 +9,14 @@
 <script>window.ANNOTATE_CONFIG = { base: "{{base}}" };</script>
 </head>
 <body>
-<main>
+<main class="{{mainClass}}" data-minutes="{{minutes}}"{{mainAttrs}}>
 <h1>{{title}}</h1>
 {{meta}}
 {{content}}
 </main>
+{{tutor}}
 <script src="{{kit}}doc.js"></script>
+{{scripts}}
 <script src="{{threads}}"></script>
 <script src="{{kit}}annotate.js"></script>
 </body>

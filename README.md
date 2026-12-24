@@ -21,11 +21,21 @@ And it rides the flow you already use. There's no new app to open:
 
 Everything stays on your machine: docs are Markdown files you own, answers go into a `<doc>-threads.js` file beside them, and the only outside call is the model, through your own Claude Code or Codex login.
 
+## What's new in 4.0
+
+- **A doc is a page you explore.** It opens on the answer and one picture of the whole topic that you step through. A switch sets the depth: Overview, Explain or Everything.
+- **Figures you can work.** Sliders, number boxes, drag handles and steps change the picture, the numbers and the formula together. Code tours show the real lines from your repo and light up the ones that run.
+- **Checks that grade you.** Number and choice questions are graded on the page, with a reason for each common slip. Free answers are graded by the model. Any block can be explained again, simpler or with an example.
+- **Short by rule.** Each idea has a word budget, a fact is said in one place, and side detail goes in folds. A rewrite may not be longer than the doc it replaces.
+- **A checker for the writer.** `check-doc.mjs` opens the doc in light, dark, phone and print, works every figure, and fails cut-off labels, unnamed colors, raw math, sections over budget and more. Claude runs it before handing a doc over.
+- **Explanations as long as they need to be.** Answers to "why" and "how" questions no longer have a word limit; other answers stay at about two sentences.
+- **Your existing docs open in full**, with the same comments. In windows too narrow to keep a margin, comments open in the Comments panel.
+
 ## What's new in 3.0
 
 - **Docs are plain Markdown.** Claude writes content only; a shared kit renders every doc the same clean way (one centred column, serif headings, tinted tables, a section rail, aligned diagrams, math, a Copy button on code). Change the kit once and every doc changes. One-off colors, pills and card grids are gone by design.
 - **Answers that know what you mean.** Each question carries your full highlight (math as LaTeX, tables as rows), its section and the text around it. The helper also finds the Claude Code or Codex session that wrote the doc and reads what you asked for there, and links that session's folder so answers can check the real code and data. Opus is the default model.
-- **No launchers, no open port.** `annotated-docs-open` starts the helper only when you open a doc, and the helper stops by itself about 10 minutes after the last doc tab closes. It answers only requests addressed to this machine, which blocks DNS-rebinding pages.
+- **No launchers, no open port.** `annotated-docs-open` starts the helper only when you open a doc, and the helper stops by itself about an hour after the last doc tab closes. It answers only requests addressed to this machine, which blocks DNS-rebinding pages.
 - **Works over SSH and on Linux.** With no screen, the opener prints the address and the `ssh -L` line to forward the port.
 - **Docs in project folders** show up on the same home page (the folder is linked in as `@folder`), with a filter box.
 - **Old HTML docs keep working** and get the current comment engine automatically. `html-to-doc-md.py` converts them to Markdown.
@@ -74,11 +84,12 @@ bash <skill>/assets/bin/annotated-docs-open path/to/doc.md
 - Any modern browser.
 - Answers use `claude -p` on your **subscription** (no API key). The helper unsets `ANTHROPIC_API_KEY` for the child so it never bills the API.
 - **Codex CLI** (optional), logged in, if you want Codex answers. The model picker greys out whichever side isn't installed or logged in.
+- **Playwright** with Chromium (optional), for the doc checker.
 - **Python 3**, only to convert old HTML docs.
 
 ## Privacy
 
-To answer well, the helper reads, on your machine only: the doc, the project folder linked to it, and your own Claude Code / Codex session history (it searches `~/.claude*/projects` and `~/.codex/sessions` for the session that mentions the doc, and saves a condensed copy of that conversation as `<doc>.origin.md` beside the doc). Those go to the model through your own CLI login, like any other Claude Code session. Nothing else leaves your machine. Delete `<doc>.origin.md` and `<doc>.origin.json` to drop a doc's source conversation.
+To answer well, the helper reads, on your machine only: the doc, the project folder linked to it, and your own Claude Code / Codex session history (it searches `~/.claude*/projects` and `~/.codex/sessions` for the session that mentions the doc, and saves a condensed copy of that conversation as `<doc>.origin.md` beside the doc). Those go to the model through your own CLI login, like any other Claude Code session. Nothing else leaves your machine. Delete `<doc>.origin.md` and `<doc>.origin.json` to drop a doc's source conversation. Your reading place and saved explanations sit beside the doc too, in `<doc>.reader.json` and `<doc>.tutor.json`.
 
 ## How it works
 

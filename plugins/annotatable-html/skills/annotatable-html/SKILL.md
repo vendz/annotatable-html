@@ -1,234 +1,197 @@
 ---
 name: annotatable-html
-description: Annotated docs. Writes docs, specs, reports and explainers as content-only Markdown that a shared kit renders (one clean look, diagrams, math) with pinned comment threads Claude or Codex answer in place; also adds those threads to any HTML page. Use when the user asks for an annotatable doc or page ("make this annotatable", "add comment threads", "let me comment on it", "let me ask questions on the page"), or for every doc and HTML page when the user's own instructions (CLAUDE.md, AGENTS.md) make it the default. Without either, do not add it just because the output is meant to be read.
+description: Live docs with comment threads. Writes docs, study guides, research reports, codebase tours, specs and explainers as one Markdown file that a shared kit renders as a page to explore - one living picture of the topic, a depth switch, figures the reader can touch, formulas whose symbols light up, a tutor that explains any block again or grades an answer, and pinned comment threads Claude or Codex answer in place; also adds those threads to any HTML page. Use when the user asks for an annotatable doc or page ("make this annotatable", "add comment threads", "let me comment on it", "let me ask questions on the page"), or for every doc and HTML page when the user's own instructions (CLAUDE.md, AGENTS.md) make it the default. Without either, do not add it just because the output is meant to be read.
 ---
 
-# Annotatable HTML
+# Annotatable HTML: live docs
 
-## Overview
+## What a doc is
 
-Docs the user can talk back to. A doc is one Markdown file; a small local helper renders it through the shared kit in this skill's `assets/` (layout, styles, diagrams, math, comment engine), so one kit change updates every doc. On the page the user selects words, draws a box over a diagram, or picks a block (a paragraph, a table, a node inside a Mermaid or SVG diagram), asks a question, and Claude or Codex answers in a card beside it. No API key: answers use the user's own Claude Code or Codex login. The same comment engine also attaches to any HTML page.
+A doc is a page the reader **explores**. It opens on the answer and on **the stage**: one moving picture of the whole topic (a filter's loop on a cloud of guesses, one request through a codebase), whose parts are doors into the ideas. A depth switch sets how much shows: Overview, Explain, and Everything when the doc has enough folded detail to need it (otherwise two levels).
 
-The comments look and move like the ones in claude.ai docs: margin cards next to what they point at, a Comments panel, a flat amber highlight.
+Inside an idea, the reader changes its **quantity, state or procedure** and watches the picture, numbers, formula and code move together. An idea with no figure of its own shows the stage at its step instead.
 
-**Opt-in, unless the user made it the default.** Use it when the user asks ("make this annotatable", "let me comment on it", "add threads", "annotate this"), or for every doc and HTML page when their own instructions say it is the default.
+This file is the process. `references/blocks.md` is the syntax, `examples.md` has worked plans, and `kit.md` covers the helper, tutor and comments.
 
-## When to use
+## Writing a doc: the process
 
-- The user says "make this annotatable", "add comment threads", "let me comment on it", "let me ask questions on the page", or names this feature, for a new doc or page or an existing one.
-- The user's instructions make it the default: then write every doc in this format and add comments to every new HTML page, without being asked.
+Do the steps in order. Steps 1 to 5 are notes, not doc text.
 
-**When NOT to use:** any HTML the user did not ask to annotate and whose instructions do not make it the default, however doc-like it is. Also not on pages published to claude.ai, because the local bridge cannot reach them.
+**The budget.** At Explain an idea (in a plain doc, a `##` section) shows about **250 words** (code, math and table numbers aside); at Everything, folds open, about 450. The checker fails an idea over 375 words, or ideas averaging over 300. Over budget: cut repeats, then fold side detail. A reference (`kind: reference`) is held to it on its prose only. Definitions and one worked case are not padding; a fact said twice is.
 
-## Quick reference
+**Rewriting a doc** keeps its facts, not its sentences. Name it in the front matter (`rewrites: <old file>`): at Everything the new doc must be shorter, and the checker warns on pasted sentences. A fact this reader's goal does not need goes in a fold, not the bin.
 
-| Anchor | How the user makes it | Re-located on reload by |
-|--------|-----------------------|--------------------------|
-| Text | select words → one **Comment** button | exact phrase + 32 chars either side |
-| Box (region) | **`R`** → drag a box over anything | the blocks it covers (edges saved relative to them), or its spot inside a sideways-scrolling figure/table, else content fractions; the bridge saves a picture of the box |
-| Block (element) | **`E`** → click; **↑/↓** grow or shrink (cell → row → table, node → diagram) | selector, then tag + text; when the doc was rewritten, the block at the same position, and its card says the block's text has changed since the question was asked |
+**First: is the question small?** One fact, rule of thumb, comparison or short how-to gets a **short answer**, not a course. A decision that turns on the reader's own numbers, or that rests on cited evidence, is not small: it gets a zoom doc (plan 4 in `examples.md`). A short answer is a plain doc (no `layout: zoom`, no stage) that reads in under 2 minutes at Overview (switch: Overview / Everything): the answer first, then 2 or 3 `##` sections with a one-sentence gist each, a figure only when the answer turns on a mechanism, one check on the likeliest mistake, and extra detail in one `:::deep` fold. Overview shows each gist plus the first figure and table: put the deciding chart first. A status report is plan 8. Steps 1, 2, 5 and 8 apply. **A lookup reference** (an API, a spec, a config) is plan 9: a plain doc with `open: explain`, `kind: reference`, tables first and no stage.
 
-- **Keys:** `V` select text · `R` draw a box · `E` pick a block · `↑/↓` bigger/smaller block while picking · `Esc` shrink an expanded card, then cancel/close · `Enter` send · `Shift+Enter` new line. The same modes are in the toolbar's mode menu (top right).
-- **Margin cards:** each open thread is a card in a column at the right edge, level with its anchor. The focused card slides 8px left, stays on screen while its anchor is on screen (cards below are pushed along, never overlapped), scrolls long threads inside itself with a **See more** pill, and shows a quiet **Reply…** field that grows and gets a focus ring when clicked. Resting cards are short faded previews. Cards are one element for their whole life, so they glide; nothing jumps or rebuilds.
-- **New comment:** a lifted card with **Ask Claude…** and a model picker (bridge only). There is no @Claude tag and no "send to Claude" toggle: every comment goes to Claude.
-- **Hover:** hovering a card lights its highlight (45% amber + 2px underline) and vice versa. Hovering the first message shows **Resolve** only (the check draws, fills, then the card slides out; a toast offers Undo). Resolved threads show **Reopen** and **Delete**. There is no per-thread "more" menu.
-- **Comments panel** (count button, top right): every thread in page order, filter Open / Resolved / All, `⋯` → **Copy questions** (the paste-ready batch for any chat). Opening it pushes the page left by 320px. On windows too narrow for margin cards, threads open in the panel instead.
-- **Resolve and Expand** stay pinned at the top right of the focused card, so a long answer never pushes them out of view.
-- **Expand** (arrows button, top right of the focused card and in the Comments panel header): the card becomes a 760px sheet fixed to the window, with a header naming what it is about, the answer scrolling inside it and the reply box in view; the panel widens from 320px to 760px over the page. Same element in both sizes, so typed text, the caret and a streaming answer carry over. Escape shrinks an expanded card first and closes the thread on the second press. Moving to another thread, a new comment, or closing the thread or panel returns to normal size.
-- **Nothing typed is lost:** a new comment discarded with text in it (Escape, a click on the page, opening another thread, closing the panel) shows a "Comment discarded · Undo" toast for 8 seconds. Its text also follows it between the card and the panel and across a window resize. Reply drafts are kept per thread. Dragging to select answer text and letting go outside the card does not close it.
-- **Tables and code:** tables keep whole words at every size; one too wide for the card scrolls sideways and shows a soft shadow on the side with more columns. Code colours are defined in the engine for both themes (no CDN stylesheet).
-- **Answers:** stream in word by word, labelled with who wrote them ("Claude · Sonnet", "Codex · GPT-6-Luna · high") on one line. Markdown, tables, math (KaTeX) and highlighted code (highlight.js) render; both libraries load from jsDelivr only when an answer needs them.
-- **The page never moves when comments come and go.** To make room for the card column the engine pushes the page with `padding-right` on `<html>`, computed from the window width only (a centred column moves half the push; a fluid page gets the whole column).
-- **Theme** follows the doc's own background (light or dark), not the OS. Override with `ANNOTATE_CONFIG = { theme: 'light' | 'dark' }`.
-- **Deep link:** focusing a thread sets `#az=<id>` in the URL; opening that link focuses the thread.
-- Answer style: Tight (adapted from the Tight output style): a spoken-length reply, at most 2 sentences (about 50 words) by default and about 100 for why/how/explain questions, answer first, one short gotcha line only when the reader would otherwise misread or make a mistake, everyday words, no acronyms the reader or doc has not used, no preamble, apology, headings, recap, hedges or closing offer, each caveat said once per thread, no file/function names unless the reader asks. Drawings (a sanitized ```svg figure or a ```mermaid diagram) do not count toward the limit and are used whenever a picture explains it better. The rules live in the bridge's answer prompt and in the Copy batch text. Length comes from these instructions alone; the bridge never re-asks the model to shorten an answer.
-- Assets live in this skill's `assets/`: `annotate.js` (self-mounting engine), `annotate-bridge.js` (the helper), `render-doc.js` + `vendor/` (Markdown docs), `bin/` (opener, app source, HTML-to-Markdown converter), `threads.template.js`.
+### 1. Settle the reader and their job
 
-## How to implement (content-only docs + shared kit, the default)
+Write who reads it, what they know (assume less), and what they will **do** with it. The first and last go in the front matter as `reader:` and `goal:`.
 
-A doc is **content only**. Everything else (layout, styles, components, diagrams, math, the comment engine) is the **shared kit**, served live by one helper, so a kit change updates every doc at once. Nothing is copied into doc folders.
+### 2. Write the answer first
 
-- **The kit** (all in this skill's `assets/`): `annotate.js` (comments), `doc-layout.html` + `doc.css` + `doc.js` (the look, section rail, diagrams, math), `render-doc.js` + `vendor/markdown-it.min.js` (Markdown → page). The helper serves them at `/_kit/…`. Any page's own `annotate.js` / `doc.css` / `doc.js` request also gets the kit's current file, so old HTML docs and old engine copies in project folders never go stale.
-- **The helper** (`annotate-bridge.js`) runs **on demand**: `assets/bin/annotated-docs-open` starts it if needed (port 4318, root `~/annotated-docs`, logs to `~/Library/Logs/annotated-docs.log`), and it exits about 60 minutes after the last doc tab stops checking in (`ANNOT_IDLE_EXIT_MIN`; open pages check in every minute and again when the reader returns, because browsers pause timers in background tabs). No login service, no Terminal window, no port open while no doc is open. It refuses requests whose Host header is not `127.0.0.1` / `localhost` (blocks DNS rebinding).
-- **Opening docs:** the opener above, or the launcher `Open annotated docs (live).command` in the docs home, which runs the opener for the home page.
+Two sentences, about 35 words, as the doc's first paragraph: what the reader must know if they read nothing else. Keep `sources:` under about eight words. The phone's first screen must show the stage's Next button, box 1 and step 1's text.
 
-1. **Write the doc** as `~/annotated-docs/<name>.md` in the format under "Writing a doc" below. Front matter needs at least `title:`; the home page lists only Markdown files that have it. Run the screenshot check and the cold read (`references/reader-first.md`) before step 4.
-2. **Comments file:** none needed. The helper writes `<name>-threads.js` on the first answer.
-3. **Project folder:** linked automatically from the session that wrote the doc (see "What the model knows"). Link by hand only when the doc is about a folder that session did not run in:
-   ```bash
-   node "<this skill>/assets/annotate-bridge.js" --link ~/annotated-docs/<name>.md "<project folder>"
-   ```
-4. **Open it for the user:** `bash "<this skill>/assets/bin/annotated-docs-open" ~/annotated-docs/<name>.md`. `<this skill>` is the folder this SKILL.md is in. Over SSH (or with no screen) the opener prints the address and the `ssh -L` port forward to run on the user's own computer. It opens `http://127.0.0.1:4318/<name>`. For tests, `ANNOT_PRINT_ONLY=1` prints the address instead of opening it.
-5. **A doc that belongs in a project folder:** write it there as `<name>.md`, then open it with the opener. The opener links that folder into the docs home as `@<folder>` (a symlink), and the doc is served at `/@<folder>/<name>`. Its comments and sidecar files stay in the project folder.
-6. **Tell the user the loop:** select words → **Comment**, or `R` to box something, `E` to pick a block → type → the answer streams into the card.
+### 3. Find the topic's own picture: that is the stage
 
-**Old HTML docs** keep working unchanged: served as-is, with the current kit engine. `assets/bin/html-to-doc-md.py in.html > out.md` converts a doc built from the kit's HTML building blocks into a Markdown doc.
+Ask what figure the textbook, the paper or the team whiteboard shows for the whole topic. **The field's own figure wins.** Otherwise ask these in order and stop at the first yes:
 
-**After changing the helper's own code** (`annotate-bridge.js`, `render-doc.js`), stop the running helper; the next open starts the new code. Kit files (`annotate.js`, `doc.css`, `doc.js`, `doc-layout.html`) apply on the next page load with no restart.
+1. **Does the conclusion turn on a number?** Then the stage is that number against its limit, with the reader's own value as its control (a manual's size against the room in one request), in research and decisions too.
+2. **Does one thing change step by step** (a cloud of guesses, a request, an item in a pipeline, a file being fixed)? Then the stage is that thing, one step per phase.
+3. **Is the topic a grid, a network or layers?** Then the stage is that structure, with one input sent through.
+4. **None of these?** Use a still `<svg>` map with doors, or no map. Do not force a stage.
 
-## How the bridge answers (speed + session continuity)
+The stage is one `:::figure` with `stage: yes`, placed in `:::map` (`blocks.md`, "The stage"). It has a door for each idea, at most two more controls, and **one step per numbered idea, in idea order: step N lights door N** (with `on:`). Each idea's heading names its step: `{#move stage="ph=1"}`. A Tool idea gets no step, but every Tool still names the step that uses it with `stage=` (`needs=` alone fails).
 
-The model only **writes the answer text**; the bridge streams it to the page and then writes it into `<name>-threads.js` itself (~3–4s per answer, first words in ~1–2s).
+**A physical process** (a recipe, a repair): draw each place in profile with one telling detail (`blocks.md`, "Drawing real objects"), or use a timeline.
 
-**What the model knows when it answers.** Without this, answers were generic: the model saw only a 140-character label.
-- **The highlight in context.** With each question the page sends a `context` object: the section path (h1 › h2 › h3), the highlighted text in full, the passage it sits in, and the blocks just before and after (inside the same h2). Math is sent as its LaTeX (KaTeX renders every formula three times, which reads as noise), tables as one row per line, code with its line breaks, Mermaid as its source (`doc.js` keeps it in `data-src`). Every turn carries it, follow-ups too.
-- **Why the doc exists.** Before priming, the bridge finds the Claude Code or Codex session that made the doc: the transcript that mentions `<name>.md` or `<name>.html` first (`rg` over every `~/.claude*/projects`, `$CLAUDE_CONFIG_DIR/projects`, `~/.codex/sessions`, plus `ANNOT_TRANSCRIPT_DIRS`; subagent and the bridge's own answer sessions are skipped). It writes `<name>.origin.json` (which transcript) and `<name>.origin.md`: the reader's messages in full, the assistant's replies shortened, "[written here]" markers. For a long many-topic session it keeps only the stretch around the doc. The model reads it first and may Grep the full transcript.
-- **The code and data.** If the doc has no `.project.json`, the origin session's working folder is linked automatically (not the home folder or the docs home). A manual `--link` or 🔗 still wins.
-- **Fresh memory.** A base session records the doc version it read (`basesAt`: the later of the doc's and the origin brief's change time). If either changed, the next question re-primes. A thread resumed after a change is told to re-read the doc.
-- **Model and style.** Default model is Opus (`CLAUDE_MODELS`, the page's saved choice key is `annot::model2`). Style rules ask for the direct answer first, then a real explanation tied to the highlight's words and numbers.
-- **Debugging.** `ANNOT_LOG_PROMPTS=<file>` appends every prompt sent to a model. `ANNOT_NO_OPEN=1` starts the bridge without opening a browser tab (use it for any automated or test run).
+**Step 1 is the first screen.** Draw every **place and container** from step 1 (rooms, layers, axes, boxes). **Things the process makes** (a message, a score) appear at the step that makes them. An empty frame at step 1 shows what is already there (a startup line), one labeled dashed placeholder (copies drop it) or a bar's full-height tinted track; never a bare outline, a big empty box, a copied row or thin empty lines (they look like loading). **Name every color at step 1**, on its mark. Size each container to what it holds.
 
-Per doc the bridge keeps `<name>.sessions.json` (bridge-internal, don't hand-edit): `{ v:2, bases:{ claude, codex }, basesAt:{ claude, codex }, threads:{ <id>:{ backend, id, docAt } } }`.
-- **A base session per backend**, primed per doc version by reading the origin brief, then the linked folder's own CLAUDE.md / AGENTS.md / STATUS.md / README plus its top-level layout, then `<name>.html`. The page asks for this (`POST /__annot/prime`) when the reader starts a comment or opens the panel, not on every page view.
-- **One session per thread.** A new thread forks the base; a follow-up resumes the thread's own session and sends only the new question.
-- **Every question names the linked folder's current path** (or says none is linked).
-- **Switching backend mid-thread** forks the other backend's base and replays the thread history in the prompt.
-- A stale session id self-heals: dropped, then re-forked/re-primed.
-- **Boxes are sent as a picture.** The bridge opens the doc in a hidden Chrome (`?az-snap`, the engine stays off), lays it out at the same window size and page push, and (for a box drawn on a sideways-scrolling figure or table) scrolls that block to where it was (`&scroll=i:left`, from the anchor's `scroll` field). It saves `.annot-snaps/<name>/<id>.png`; the Comments panel shows it as the thread's quote, and the model gets the same file. Browser lookup: `ANNOT_CHROME` (if set, the only choice; `off` disables pictures), then Chrome / Chromium / Edge / Brave, then Playwright's Chromium cache. No browser → the question goes out with the label only.
-- Codex runs `codex exec --json --ignore-user-config --ignore-rules --skip-git-repo-check` with a read-only sandbox. Claude runs `claude -p --safe-mode --tools Read,Glob,Grep --output-format stream-json`.
+**Each idea owns a part of the stage.** Each step adds a mark, a label or a value of its own. A `class` tint counts as lit; a text stage adds an underline, a bracket, a line rule or a margin note. The checker fails a step that only re-lights another's marks (for events with causes, draw the chain).
 
-- `<name>.project.json` = `{ dir, git:{commonDir,branch,headSha}|null, linkedAt }`, set via `--link`, the 🔗 button on the docs index, or `POST /__annot/set-project {base, dir}`. Changing it drops the cached base sessions so the next question re-primes.
-- Deleting a doc (🗑 on the index) also removes its `.sessions.json`, `.project.json` and pictures; deleting a resolved thread removes it from the threads file and its picture.
+**Doors.** Where each idea is a part of the picture (a file, an organ, a place), make that part the door: `fig.box(…, { door })` on the part itself. Use a separate row of doors only when ideas are not parts of the scene (method steps, findings, options). A door name fits about 9 letters; a Tool's door reads "Tool:" and the noun after it. Arrows only where there is a real order.
 
-**Worktree-aware linking.** `set-project` stores git identity (shared `.git` dir + branch) with the path. A moved/renamed worktree is found again via `git worktree list` and relinked silently. A removed worktree or deleted repo is not relinked: the answer comes back with a `warning` the page toasts, and the index card shows "⚠ moved/missing: … Click 🔗 to relink".
+### 4. Cut it into 4 to 8 ideas
 
-## Concurrency and hardening
+Each idea is one `##` heading, a claim of 6 to 8 words and under 45 characters ("Move: predict the new pose, then add noise"), with an id: `{#move}`. The words before the colon name its door on the stage. Its first paragraph is the **gist**, one sentence of 25 words or fewer. An idea that grows past one figure, one worked case and two checks is two ideas.
 
-- **Queues:** file writes for one doc go through a per-doc queue; follow-ups in one thread go through a per-thread queue. Model calls for different threads run in parallel, capped across all docs by `ANNOT_MAX_CONCURRENT` (default 4).
-- **CSRF guard:** `/__annot/ask`, `prime`, `snap`, `set-project`, `delete`, `delete-thread` reject a mismatched `Origin` header. Requests with no `Origin` (curl) are allowed.
-- **Writes are atomic** (temp file + rename). If `<name>-threads.js` is not valid JS the bridge refuses to overwrite it.
-- **Page isolation:** the toolbar, cards, panel, menus and toast live in a shadow root (`<az-annotate>`). The host page gets only `<mark class="az-hl">` text wraps, `<az-box>` outlines for boxes and picked blocks (inside the scrolling block they belong to, `pointer-events:none` so scrolling over them works; clicks and hover find them by position), `padding-right` on `<html>`, and `position:relative` on a sideways-scrolling block that hosts a box, all with `!important` resets.
-- **Cards update in place:** one element per thread, re-rendered only when its content changes; the reply box survives other threads' answers streaming in. Reply drafts are saved per thread in localStorage. A ResizeObserver re-spaces the column when a card grows (reply box opening, an answer arriving).
-- **Merging answers keeps waiting questions** and local details (message times, resolved state).
-- **Text anchors** store `prefix` and `suffix` and match with whitespace collapsed, picking the best-matching occurrence. Offsets are counted in the same text the index walks, which skips `<style>`/`<script>`. Mermaid SVGs carry a `<style>` block, and counting it shifted every selection below a diagram (selections came out empty).
-- **Diagrams rendered after load** (Mermaid etc.): a MutationObserver re-anchors when an `<svg>` appears in the content.
-- **Deleting a thread** tombstones the id in localStorage (so the file can't resurrect it) and calls `POST /__annot/delete-thread`.
+**Forgotten background** (the bell curve) becomes a closing idea titled "Tool: …" with `primer="Do you remember …?"`; the ideas that use it say `needs="bell"`. "Not really" moves it before the first idea that needs it. **Background the reader never had** is an ordinary idea before its first use, or a Tool whose primer asks "Do you know …?".
 
-## Answering pasted batches (the write-back contract)
+### 5. Decide what each idea needs
 
-The Copy button (and the bridge) produce a JSON array of `{ id, label, anchor, questions[] }`. Append to the page's threads file (`window.ANNOTATE_THREADS`), keyed by `id`:
+Most ideas need one figure, one worked case and one check.
 
-```js
-window.ANNOTATE_THREADS = {
-  "t8f3ab": {
-    label: "…",
-    anchor: { type: "text", exact: "…", prefix: "…", suffix: "…" },   // or region {x,y,w,h,cw,ch,vw,vh,pad,els?,f?,m?,scroll?} / element {sel,tag,text}
-    messages: [
-      { role: "user",   text: "<their question>" },
-      { role: "claude", text: "<your answer: plain English, concise, markdown OK>", by: "Claude · Sonnet" }   // `by` optional
-    ]
-  }
-};
-```
+**One fact, one place.** Each fact sits in the block that shows it best; the others leave it out. A figure that shows values replaces a table of them (keep a table only for lookup or paper). A formula block replaces prose that says the formula. The paragraph after the gist adds to it, never restates it. A caption says what to look at, not the values the figure shows. An aside adds a judgment, not the fact again. The checker warns when an idea states a value in three blocks or repeats a run of words.
 
-- Copy `id`, `label`, and `anchor` **verbatim**. That's how the page re-locates the mark.
-- **Append, don't replace**: a follow-up adds another user/claude pair to the same `id`'s `messages[]`.
-- Plain file edit. Never commit/push unless asked.
-- Threads files from 1.x load unchanged in 2.0.
+| If the idea has… | Give it | Block |
+|---|---|---|
+| **numbers the exam or the reader supplies** | number boxes, so a hand answer can be checked exactly | `:::figure` with `number` |
+| a **quantity** to get a feel for (a spread, a threshold) | a slider or a drag handle, and the result moving | `:::figure` with `slider`, `fig.handle`, `show` |
+| a **procedure** | a figure that steps through it, one caption per step | `:::figure` with `steps` |
+| a **path through code** | a code tour: boxes, a dot, one short live listing per stop with the running lines lit | `:::figure` with `steps`, `fig.box`, `--- code … hl=` |
+| a **branch in code** | toggles or choices for the condition; the real lines lit on the path taken | `:::figure` with `toggle`/`choice`, `--- code … hl=` |
+| a **match or selection** (which key fits, who gets picked) | the reader picks a candidate and sees it accepted or refused, and why | `:::figure` with `choice` (template in `blocks.md`) |
+| a **cause chain** (A leads to B leads to C) | steps along the chain, and a switch that breaks a link | `:::figure` with `steps` + `toggle` (template in `blocks.md`) |
+| a **formula** | the formula, one row per symbol, "Say it", and "Numbers" with live values | `:::formula`, `\v{…}`, `{{expr}}` |
+| a **sound** (an interval, a beat, a rhythm) | a play button; nothing sounds until the reader taps it | `:::figure` with `sound` |
+| a **text to read exactly** (a poem, a passage) | the text, line by line, before the stage | `:::verse` |
+| a **word or line to read closely** | clickable words; the note is the caption | `:::figure` with `choice` (template in `blocks.md`) |
+| a **structure or flow** with nothing to change | a still figure | raw `<svg>`; Mermaid for flowcharts, sequences, states |
+| a method the reader must **apply** | one real worked case, a step at a time | `:::steps` |
+| a **likely mistake** | a check, graded where possible | `:::check` |
+| **code worth reading** as is | a panel read from the repo on every load | `:::code path#name` |
+| a word the reader may not know | a tap definition at its first use; every glossary entry needs one | `[[word]]` + `:::terms` |
+| detail that is true but not needed | a fold | `:::deep Title` |
 
-## Common mistakes
+Figure rules:
 
-- **Copying the engine (or `doc.css` / `doc.js`) next to a doc or page** → it goes stale. The helper serves the current kit to every page; never copy it.
-- **Opening a doc as a file** (`file://`, or a Markdown file in an editor) → no kit and no answers. Open it with the opener so the helper serves it from `127.0.0.1`.
-- **Writing HTML, styles or scripts into a Markdown doc**, or a `.md` without `title:` front matter → it bypasses the kit or is left off the home page.
-- **Putting `annotate.js` before the threads file** → answers won't load. Threads file goes **first**.
-- **Editing `label`/`anchor` when answering** → the mark won't re-locate. Copy them exactly; only append to `messages[]`.
-- **Letting the model edit `<name>-threads.js`** in the bridge path → answers slow back down to 12–18s. The model returns text only; the bridge writes the file.
-- **Styling the cards from the host page** → they are in a shadow root on purpose. Change `UI_STYLE` inside `annotate.js`, and set fonts explicitly (a `font:` shorthand with `inherit` as the family is invalid and silently dropped).
-- **Re-adding a doc-moving layout** (shifting the content only once a card exists) → the first comment shoves the page. The push depends on window width only.
-- **Rebuilding cards with `innerHTML` on every update** → cards jump instead of gliding and drafts get wiped. Keep one element per thread.
-- **Counting text offsets with `Range.toString()`** → includes `<style>` text (Mermaid) and breaks every selection below a diagram. Count in the text index.
-- **Leaving a helper running or adding launchers / login services** → a port stays open for no reason. The opener starts the helper on demand and it stops by itself.
-- **Starting the helper as `cd … && node … &`** from a script → that runs in an extra background shell that holds the caller's output open, so whatever called the opener waits forever. Change folder as its own step, then `exec` node (see the opener).
-- **Dropping `--safe-mode`** from the bridge's `claude -p` calls → every answer reloads the full skill/MCP/hook set and takes minutes.
-- **Not linking a doc whose source files are on disk** → answers come from the doc's own text only, with no error. Treat linking as step 3 of doc creation.
-- **Editing `<name>.sessions.json` by hand** → don't; delete it if it's ever wrong.
-- **Giving a fixed control a higher layer than the expanded card** → it covers the card's buttons. The toolbar hides while a card or the panel is expanded; keep new fixed controls under that rule.
-- **Naming any local variable `CSS` inside `annotate.js`'s IIFE** → `selectorFor()` calls `CSS.escape()` expecting the global; a local `const CSS` silently shadows it and picking a block with an `id` throws. The stylesheet strings are named `UI_STYLE` / `pageStyle` for this reason.
+- **Show every input.** A figure that checks a calculation shows each number that goes in (start values, time step, noise) as a control or in the caption, with a "no noise" choice when noise is part of it.
+- **Touch only where touching teaches.** One figure per idea, at most four controls, none that only changes a number the text already states. Many values on the drawing: a value chip (`stepper`) per value, one control in all; a line chart has its own template (`blocks.md`).
+- **State the special values.** When a part "only counts at the limit", say its value there, and let the control land on the limit exactly (`step`).
+- **Past parts are muted.** The stage dims what the step before drew; elsewhere give past parts `class: 'muted'`.
 
-## Notes / limits
+**Checks, four kinds** (one `:::check` block; syntax in `blocks.md`):
+- *Reveal:* a question (the title line, or `ask:`) and its answer. It asks a **new case** (a changed input, a broken part), never what the text above just said; the checker fails that.
+- *Number, graded on the page:* ranges where no `trap:` can equal the answer, one trap per common slip, a required `hint:`. **Open the check on other numbers than the worked case above it**; the checker fails a repeat.
+- *Choice, graded on the page:* one `why:` per option; `practice:` lines for a pick-one skill.
+- *Free answer, graded by the model:* `key:`, `points:` ("any one of: A, B, C" when one is enough), `miss:` per wrong idea.
 
-- If the doc's text is later edited, a text anchor whose phrase changed won't re-highlight, though its thread still shows in the Comments panel.
-- localStorage is namespaced per page path, so multiple docs don't collide. Resolved state and message times are local to the browser.
-- From `file://` the clipboard button falls back to a selectable textarea, and the copied instructions include the file's absolute path so a zero-context chat can find the threads file.
+Every tested step gets a check. **Prepare the tutor:** write one `:::alt simpler`, `analogy` or `example` for each idea that has a dense paragraph, a special case or a recipe, right after that block. It shows at once; other kinds are written live.
 
-## Evolve this skill
+### 6. Fit it to the kind of doc
 
-Treat this skill as living: **learn from how the user works across sessions and update yourself.** Whenever a session surfaces friction, a preference the user states, a better interaction, a bug in `annotate.js`/`annotate-bridge.js`, or a recurring request the current flow doesn't cover, improve the skill in place: edit the `assets/` files and this `SKILL.md` so the next use is better than the last. Keep the write-back contract and anchor schema backward-compatible (older `-threads.js` files must still load), verify changes in a browser before finishing, and briefly note what changed and why in your reply.
+Answer three questions about the reader's job; they fit any kind of doc.
 
-## Writing a doc (the default for docs, reports, explainers, specs)
+1. **What does the reader do next?** Pass an exam, change code, choose, run a procedure, look things up (plan 9), explain an idea to someone. The ideas are the units of that job: steps of the method, parts a changer touches, options, findings, commands.
+2. **What must they see exactly?** Real numbers, code (`:::code`), terminal output (a `text` fence) and sources, never a summary of one. Give both units readers use (°C and °F, grams and cups) in the text and captions. In research, each sourced fact carries a source number, `[3]`, linked to a closing `## Sources` list. Mark your own estimates "(estimate)"; give one a short `> [!JUDGMENT]` aside only when its reasoning needs a sentence. Three or more points that would change your picture form one closing `## What would change this` list, not an aside each. A disputed reading goes in an aside that names the other reading: `[!JUDGMENT]` if it is yours, `[!INTERPRETATION]` with its source number if a cited author holds it.
+3. **Where do they go wrong?** Each slip gets a check with a trap, a `> [!WARNING]`, or a branch figure that shows the bad path.
 
-Every reference doc uses one shared style, modeled on claude.ai docs: one centered 672px column, serif headings at regular weight, sans body text, white page (near-black in dark mode). Do not design a new look per doc.
+`examples.md` plans eleven kinds of doc. Draw the topic's real shape; do not copy one.
 
-**Reader first.** Before you write any doc, read `references/reader-first.md`. It covers who the reader is, the assumptions that make docs hard to follow, and the cold read every doc gets before you hand it over.
+### 7. Build the figures
 
-**A doc is one Markdown file:** `~/annotated-docs/<name>.md`, content only. The shared kit in this skill's `assets/` (`doc-layout.html`, `doc.css`, `doc.js`, and the comment engine) renders it on every page load, so never write HTML, CSS or scripts into a doc. Open it with the opener (below).
+- **Phone first.** A figure draws at real pixel size: give `height:` and, if needed, `phone-height:`. Set the view from what you draw (`fig.view({ fit: points, equal: true })`); nothing may leave the stage. **The rail copy** is 210 to 260px wide and 0.9 × `strip-height` tall: scale rows by `const k = fig.H / <height you designed for>`. Stage number boxes stay out of `more:`, so a phone shows them.
+- **`fallback:` is required**: one sentence saying what the figure shows at its defaults.
+- **Labels** go beside the thing they name, never on a bar or across a line or an outline: fully inside a shape or fully outside it. A scene-part handle takes `label:`; one on a named mark, `aria:`. A label above a bar or a line needs 24px of room. **Every copy keeps its names** (strips, the rail, later steps, paper): copies drop only notes, values and placeholders; never hide a name with `!fig.copy` or `{ rail: false }`. On a stage, name a mark that moves (`key: 'robot'`) so it slides as itself.
+- **Draw to scale**: a height is one scale times the value, from the axis, with no offset.
+- **Counts are whole.** Write `fmt(v, '~1')` or `{{v|~1}}` (never "9.0 people"), and `plural(n, 'is', 'are')` beside a count.
+- **Live code:** give each stop its own short listing (`path#name from='text' max=12`) and light lines with `find('text')`, never line numbers. A panel shows the body the text talks about, not only the signature.
+- **A lit side and a dark side** (day and night) take `fill: 'lit'` and `fill: 'shade'`.
+- **A phone shows about 32 characters of code** (code never wraps): put comments on their own lines.
+- Formulas, names and still `<svg>` rules are in `blocks.md`.
+
+### 8. Check it, look at it, fix it
+
+1. Open it: `bash "<this skill>/assets/bin/annotated-docs-open" <doc.md>`. It prints the doc's address (`kit.md`).
+2. Run `node "<this skill>/assets/bin/check-doc.mjs" <that address> <out folder>`. It drives every figure in every view and depth and prints the words per idea. Its header lists what it fails on.
+3. **Look at every contact sheet** (`sheet-<view>-<figure>.png`) and the depth pictures (six for a zoom doc, one per view for a plain doc). The checker cannot judge taste: fix clutter, walls of text and a figure that does not make its one point.
+4. **Check the facts yourself** when you may not start a subagent: recompute every number with a script; set each figure to a worked example's numbers; read each code claim against a `:::code` panel; run each command in a throwaway folder; open each source, or end its `## Sources` item with `(from memory)` or `(from a search summary)`, or add a `> [!NOTE]` that starts "From memory:". Otherwise run the cold read in `references/reader-first.md`.
+5. Tell the user which of the two you did, and what is still open.
+
+## The format in one screen
 
 ```markdown
 ---
-title: How the image cache works
-date: Dec 13, 2026
-sources: the vendor docs and our load tests
+title: How a robot works out where it is
+layout: zoom
+for: Computational Robotics final
+sources: lectures 3 to 5
+reader: A student who forgot the course.
+goal: Run one particle-filter update by hand.
+repo: ~/code/project
 ---
-The key finding first, in two to four sentences. Define any label used below (for example
-**Docs** = the vendor's own documentation, **Inference** = my reading), then use it as plain text in parentheses.
+The answer in one or two sentences.
 
-## A finding or question, as a plain sentence
+:::map
+:::figure One turn of the loop
+id: loop
+stage: yes
+height: 330
+steps ph :
+  1. **Many guesses.** …
+  2. **Move.** …
+fallback: A cloud of guesses moves, is scored and is resampled.
+--- draw
+…the scene; each part that is an idea is its door: fig.box(x, y, w, h, 'Move', { door: 'move' })
+:::
 
-1. **The point in bold.** The evidence after it.
+*{try: Step through, or tap a box to open that step.}*
+:::
 
-| Item | Value |
-|---|---:|
-| Example | 1.25 |
+## Move: predict the new pose, then add noise {#move stage="ph=1"}
 
-> [!WARNING]
-> **Risk:** where the claim can break.
+The gist, one sentence.
+
+The explanation, then :::figure, :::formula, :::steps, :::check, :::alt, :::deep.
+
+## Words used here
+
+:::terms
+- **pose**: where the robot is and which way it faces.
+:::
+
+## Sources
+
+1. Thrun et al., *Probabilistic Robotics*, ch. 4.
 ```
 
-**Building blocks.** Use only these:
-- Front matter: `title` (required), `date`, `sources`. They become the h1 and the chips under it.
-- `##` / `###` / `####` headings, paragraphs, lists, `---`. Four or more `##` sections get the section rail by themselves.
-- Tables. `---:` right-aligns a number column. A table with three or more text-heavy columns becomes wide by itself. Keep formulas out of table cells: a narrow cell wraps them mid-formula. Put each formula on its own line in a list instead.
-- `> [!NOTE]` for an aside; `> [!WARNING]` for a risk.
-- Math: `\( inline \)`, `\[ display \]` or `$$ display $$`. Single dollar signs are plain text (prices are common). Typeset every symbol, everywhere: text, tables, lists, questions, captions and diagram labels. A raw `x_t` or `W_Q` left as plain text reads as broken.
-- Code fences with a language; they get a Copy button.
-- A ```` ```mermaid ```` fence for a diagram. An italic line right after it (`*What to notice.*`) is its caption. Math in a label is typeset by KaTeX: write the whole label as ONE `$$…$$` group (Mermaid's match is greedy, so two groups in one label break), use `\begin{gathered}a \cr b\end{gathered}` for two lines (Mermaid strips the TeX `\\`), and put words in `\text{}`. Never leave raw `W_Q` or `x^2` in a label. A label that is only `"+"` reads as a Markdown list; use `"⊕"`.
-- `<details><summary>Full derivation</summary> … </details>` (blank lines around the Markdown inside) for long side detail.
-- A raw `<svg>` with `aria-label` for a hand-drawn figure, colors as `currentColor` or the classes `muted` / `accent` / `warn`; an italic line after it is its caption. Give it a `viewBox` but no `width` (a fixed width stops it shrinking, so the page scrolls sideways on a phone), and leave a blank line between `</svg>` and the caption (without it the caption stays raw text with visible asterisks). Put formulas in the caption, not in `<text>`.
+The glossary, `## What would change this` and `## Sources` close the doc as end matter: no gist, no stage step. `for:` and `sources:` show as chips; `reader:` and `goal:` only feed the tutor; `repo:` is where a codebase doc reads its code.
 
-**Diagrams: pick the figure the subject calls for.** A flowchart is one kind of diagram, not the default. Before drawing, ask: what figure would the paper, textbook or standard docs on this topic show? If the field has a well-known figure, draw that one, in its usual shape. A reader who knows the topic must recognize it at a glance.
+`{{expr}}` is a live value from the figure above; `[words](~name)` lights every part named `name`.
 
-| What you show | Figure | How |
-|---|---|---|
-| A neural network or model architecture (autoencoder, sparse autoencoder, MLP, transformer block, CNN, attention) | The field's standard figure: layers as columns or trapezoids whose height shows their size, left to right | `<svg>` |
-| Space, geometry, vectors, distributions, shapes of tensors or matrices, memory layout, anything about size or position | A drawing to scale or in proportion | `<svg>` |
-| Numbers over time or across items | A simple bar or line chart: axis, value labels, `accent` on the value that matters | `<svg>`, or a table when exact values matter |
-| How an amount splits (used vs wasted, time per stage) | One stacked bar, segments to scale and labeled | `<svg>` |
-| Events in order, a schedule | A horizontal line with labeled ticks | `<svg>`, or a numbered list |
-| Steps, a pipeline, a decision with branches | A flowchart | Mermaid `flowchart` |
-| Messages between parties over time (client, server, model) | A sequence diagram | Mermaid `sequenceDiagram` |
-| States and what moves between them | A state diagram | Mermaid `stateDiagram-v2` |
+## Taste
 
-Do not use Mermaid's `xychart-beta`, `sankey-beta` or `timeline`: in this kit the bars come out nearly invisible, the Sankey uses rainbow gradients, and the timeline is cut off on the right.
+- Plain words, short sentences, one idea each. Define every term and symbol at first use.
+- No emoji, icons, pills, badges or ALL-CAPS labels: the kit supplies all chrome.
+- Never a formula in a narrow table cell. Never raw math.
+- One point per figure; accent the part that matters, mute the rest, label directly.
+- Motion only when it carries meaning; the reader drives every stepper.
 
-Examples of the standard figure. Draw it so its shape carries the idea:
-- **Autoencoder:** wide input layer, layers narrowing to a small middle code (the bottleneck), then widening back to an output as wide as the input. The hourglass shape is the point.
-- **Sparse autoencoder (SAE):** the opposite: input, then a hidden layer much wider than the input with only a few units lit (use `accent` for the active ones, `muted` for the rest), then an output as wide as the input. Wide and mostly dark is the point.
-- **Attention:** query, key and value as matrices with their shapes, the score grid between tokens, then the weighted sum.
+## Mistakes in docs
 
-Drawing an `<svg>` figure: build it from simple shapes (`rect`, `circle`, `line`, `path`, `polygon`) and short `<text>` labels. Keep it to one idea, about 600 units wide or less. Draw the part that matters in `accent` and the rest in `muted`; label things directly instead of adding a legend or notes inside the drawing. Use `currentColor` with the `muted` / `accent` / `warn` classes for meaning, never fixed colors. Line up related parts on a grid, and draw arrows with a `marker` arrowhead. Check it in the screenshots below; fix overlaps and cut-off labels before you hand it over.
-
-Mermaid rules. `doc.js` lays out flowcharts, state, class and ER diagrams with ELK (aligned rows, straight right-angle arrows); the other kinds use Mermaid's own layout.
-- In a flowchart, prefer `TD`. Use `LR` only for four or fewer boxes in a row.
-- No `subgraph` groups: arrows cross the group titles. Put the grouping in the box label or the caption instead.
-- Ten boxes or fewer. Short labels (one to four words).
-- No `style`, `classDef`, `%%{init}%%`, or colors in the source.
-
-**Banned.** These are the patterns that made earlier docs look generated:
-- Any HTML, `<style>` or `<script>` beyond the building blocks above. If something is truly missing, add it to the kit for every doc.
-- Colored pills, badges, tags, or legends. Colored background boxes. Rainbow categories.
-- Cards around content, drop shadows, gradients, emoji, decorative icons.
-- ALL-CAPS labels, eyebrow text above headings, `01 / 02` numbering on content that is not a sequence.
-- Pages that scroll forever. Longer than about six screens: cut it, or fold detail into `details`.
-
-**Check before you hand it over.** Open it with the opener (`ANNOT_PRINT_ONLY=1` gives the address), screenshot that address with headless Playwright in light mode, dark mode, and at 390px wide, and look at each one. The text column must sit in the middle of the window, diagrams must be readable and not cut off, and the page must not scroll sideways.
+- **A figure that disagrees with the text** at a special value (a limit, zero, an edge), or two figures that round one value differently.
+- **An order to touch the page outside `{try: …}`** ("Drag the handle"), or as a figure title. Paper leaves `{try: …}` off, so the text around it must stand alone.
+- **A control that does nothing at this step.** Gate it with a `when` line.
+- **Numbers that disagree** with the drawing or the source (door numbers, counts). Recount after you reorder ideas.
+- **A gist or a reveal check's title that is a label** ("This section covers motion").
+- **A stage readout that shows a later step's value** (the final total under step 1's bar). Readouts follow the step.
+- **Writing HTML, `<style>` or `<script>`** into a doc beyond `<svg>` and `<details>`. Missing a component? Add it to the kit for every doc (`kit.md`).
